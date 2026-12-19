@@ -45,6 +45,7 @@ func NewStateMachine() *StateMachine {
 				StatePreAuth,
 			},
 			StateMainMenu: {
+				StatePreAuth,
 				StateTimerTest,
 				StateZenMode,
 				StateWordCountTest,

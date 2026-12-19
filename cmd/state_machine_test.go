@@ -125,6 +125,22 @@ func TestStateMachineReturnsHandlerCmd(t *testing.T) {
 	}
 }
 
+func TestStateMachineAllowsLogoutFromMainMenu(t *testing.T) {
+	m := &model{}
+	sm := NewStateMachine()
+	sm.currentState = StateMainMenu
+
+	current := newFakeHandler(StateMainMenu)
+	current.next = newFakeHandler(StatePreAuth)
+	sm.handlers[StateMainMenu] = current
+
+	sm.HandleInput(nil, m)
+
+	if sm.GetCurrentState() != StatePreAuth {
+		t.Errorf("state = %d, want StatePreAuth (logout must be an allowed move)", sm.GetCurrentState())
+	}
+}
+
 func TestStateMachineRender(t *testing.T) {
 	m := &model{}
 	sm := NewStateMachine()

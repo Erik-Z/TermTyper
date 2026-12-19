@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"math"
 	"strconv"
 	"strings"
 	"termtyper/typing"
@@ -9,7 +8,6 @@ import (
 
 	"charm.land/bubbles/v2/stopwatch"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 type ReplayHandler struct {
@@ -136,26 +134,11 @@ func (h *ReplayHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHa
 }
 
 func (h *ReplayHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
-	s := ""
+	header := style(strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64)+"s", m.styles.themeFunc)
 
-	stopwatchViewSeconds := strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64) + "s"
-	stopwatchView := style(stopwatchViewSeconds, m.styles.themeFunc)
-	paragraphView := renderEngineParagraph(h.engine, lineLenLimit, m.styles)
-	lines := strings.Split(paragraphView, "\n")
-	cursorLine := findCursorLine(lines, h.engine.Cursor())
-
-	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
-
-	s += positionVertically(termHeight)
-	avgLineLen := averageLineLen(lines)
-	indentBy := uint(math.Max(0, float64(termWidth/2-avgLineLen/2)))
-
-	s += m.indent(stopwatchView, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
-	s += "\n\n\n"
-
+	footer := ""
 	if h.isReplayInProcess {
-		s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("Replay in progress..", m.styles.toEnter))
+		footer = style("Replay in progress..", m.styles.toEnter)
 	} else if h.replayDone {
 		var menuItems []string
 		for i, choice := range h.replaySelection {
@@ -163,10 +146,10 @@ func (h *ReplayHandler) Render(m *model) string {
 			choiceShow = wrapWithCursor(h.replayCursor == i, choiceShow, m.styles.toEnter)
 			menuItems = append(menuItems, choiceShow)
 		}
-		s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, strings.Join(menuItems, " | "))
+		footer = strings.Join(menuItems, " | ")
 	} else {
-		s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("Press any key to start Replay", m.styles.toEnter))
+		footer = style("Press any key to start Replay", m.styles.toEnter)
 	}
 
-	return s
+	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
 }

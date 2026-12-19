@@ -25,9 +25,9 @@ type InputResult struct {
 }
 
 type Engine struct {
-	target   []rune
-	input    []rune
-	mistakes map[int]bool
+	target         []rune
+	input          []rune
+	mistakes       map[int]bool
 	rawInputCount  int
 	rawMistakesCnt int
 	record         []KeyPress
@@ -144,6 +144,9 @@ func (e *Engine) Done() bool {
 		len(e.input) == len(e.target) &&
 		!e.mistakes[len(e.input)-1]
 }
+
+// IsZen reports whether this engine runs in zen mode.
+func (e *Engine) IsZen() bool { return e.zen }
 
 // Input returns the runes typed so far. The slice is read-only for callers.
 func (e *Engine) Input() []rune { return e.input }

@@ -6,32 +6,6 @@ import (
 	"termtyper/typing"
 )
 
-func averageStringLen(strings []string) int {
-	var totalLen int = 0
-	var cnt int = 0
-
-	for _, str := range strings {
-		currentLen := len([]rune(dropAnsiCodes(str)))
-		totalLen += currentLen
-		cnt += 1
-	}
-
-	if cnt == 0 {
-		cnt = 1
-	}
-
-	return totalLen / cnt
-}
-
-func averageLineLen(lines []string) int {
-	linesLen := len(lines)
-	if linesLen > 1 {
-		lines = lines[:linesLen-1]
-	}
-
-	return averageStringLen(lines)
-}
-
 func saveTestResult(context *StateContext, outcome typing.TestOutcome, testType string, testValue int, isPunctuation bool) {
 	userID := context.model.session.User.Id
 	if userID <= 0 {

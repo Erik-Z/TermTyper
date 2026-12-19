@@ -1,12 +1,10 @@
 package cmd
 
 import (
-	"strings"
 	"termtyper/typing"
 
 	"charm.land/bubbles/v2/stopwatch"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 type ZenModeHandler struct {
@@ -64,23 +62,11 @@ func (h *ZenModeHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 }
 
 func (h *ZenModeHandler) Render(m *model) string {
-	s := ""
-	termWidth, termHeight := m.width-2, m.height-2
-
-	stopwatchView := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc)
-	paragraphView := renderEngineZenParagraph(h.engine, lineLenLimit, m.styles)
-	lines := strings.Split(paragraphView, "\n")
-
-	cursorLine := findCursorLine(lines, h.engine.Cursor())
-	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
-	s += positionVertically(termHeight)
-
-	s += stopwatchView + "\n\n" + linesAroundCursor
+	header := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc)
+	footer := ""
 	if !h.stopwatch.isRunning {
-		s += "\n\n\n"
-		s += style("ctrl+r to restart, esc to menu", m.styles.toEnter)
+		footer = style("ctrl+r to restart, esc to menu", m.styles.toEnter)
 	}
-	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center+lipgloss.Position(termHeight/2), s)
 
-	return centeredText
+	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
 }

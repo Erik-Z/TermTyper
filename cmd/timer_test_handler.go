@@ -1,14 +1,11 @@
 package cmd
 
 import (
-	"math"
-	"strings"
 	"termtyper/typing"
 	"time"
 
 	"charm.land/bubbles/v2/timer"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 type TimerTestHandler struct {
@@ -77,29 +74,13 @@ func (h *TimerTestHandler) HandleInput(msg tea.Msg, context *StateContext) (Stat
 }
 
 func (h *TimerTestHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
-
-	timerView := style(h.timer.timer.View(), m.styles.themeFunc)
-	s := ""
-
-	paragraph := renderEngineParagraph(h.engine, lineLenLimit, m.styles)
-	lines := strings.Split(paragraph, "\n")
-	cursorLine := findCursorLine(lines, h.engine.Cursor())
-
-	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
-
-	s += positionVertically(termHeight)
-	avgLineLen := averageLineLen(lines)
-	indentBy := uint(math.Max(0, float64(termWidth/2-avgLineLen/2)))
-
-	s += m.indent(timerView, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
-
+	header := style(h.timer.timer.View(), m.styles.themeFunc)
+	footer := ""
 	if !h.timer.isRunning {
-		s += "\n\n\n"
-		s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("ctrl+r to restart, esc to menu", m.styles.toEnter))
+		footer = style("ctrl+r to restart, esc to menu", m.styles.toEnter)
 	}
 
-	return s + "\n"
+	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer) + "\n"
 }
 
 func (h *TimerTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {
@@ -112,11 +93,12 @@ func (h *TimerTestHandler) calculateResults(m *model, context *StateContext) Res
 	saveTestResult(context, outcome, "timer", int(h.timer.duration.Seconds()), isPunctuation)
 
 	return ResultsHandler{
-		testType:     "timer",
-		outcome:      outcome,
-		wordsToEnter: h.engine.Target(),
-		testRecord:   h.engine.Record(),
-		mainMenu:     h.mainMenu,
+		BaseStateHandler: NewBaseStateHandler(StateResults),
+		testType:         "timer",
+		outcome:          outcome,
+		wordsToEnter:     h.engine.Target(),
+		testRecord:       h.engine.Record(),
+		mainMenu:         h.mainMenu,
 		resultsSelection: []string{
 			"Next Test",
 			"Main Menu",

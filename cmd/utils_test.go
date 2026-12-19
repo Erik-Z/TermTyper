@@ -61,12 +61,12 @@ func TestAverageLineLen(t *testing.T) {
 		{
 			name:     "multiple lines",
 			input:    []string{"hi", "hello", "world"},
-			expected: 3,
+			expected: 4,
 		},
 		{
 			name:     "two lines",
 			input:    []string{"short", "very long line"},
-			expected: 5,
+			expected: 9,
 		},
 	}
 

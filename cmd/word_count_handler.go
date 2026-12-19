@@ -1,15 +1,12 @@
 package cmd
 
 import (
-	"math"
 	"strconv"
-	"strings"
 	"termtyper/typing"
 	"time"
 
 	"charm.land/bubbles/v2/stopwatch"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 type WordCountTestHandler struct {
@@ -76,25 +73,10 @@ func (h *WordCountTestHandler) HandleInput(msg tea.Msg, context *StateContext) (
 }
 
 func (h *WordCountTestHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
-	s := ""
-	stopwatchViewSeconds := strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64) + "s"
-	stopwatchView := style(stopwatchViewSeconds, m.styles.themeFunc)
-	paragraphView := renderEngineParagraph(h.engine, lineLenLimit, m.styles)
-	lines := strings.Split(paragraphView, "\n")
-	cursorLine := findCursorLine(lines, h.engine.Cursor())
+	header := style(strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64)+"s", m.styles.themeFunc)
+	footer := style("ctrl+r to restart, esc to menu", m.styles.toEnter)
 
-	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
-
-	s += positionVertically(termHeight)
-	avgLineLen := averageLineLen(lines)
-	indentBy := uint(math.Max(0, float64(termWidth/2-avgLineLen/2)))
-
-	s += m.indent(stopwatchView, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
-	s += "\n\n\n"
-	s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("ctrl+r to restart, esc to menu", m.styles.toEnter))
-
-	return s
+	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
 }
 
 func (h *WordCountTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {
@@ -108,11 +90,12 @@ func (h *WordCountTestHandler) calculateResults(m *model, context *StateContext)
 	saveTestResult(context, outcome, "words", h.mainMenu.currentUser.Config.Words, isPunctuation)
 
 	return ResultsHandler{
-		testType:     "wordcount",
-		outcome:      outcome,
-		wordsToEnter: h.engine.Target(),
-		testRecord:   h.engine.Record(),
-		mainMenu:     h.mainMenu,
+		BaseStateHandler: NewBaseStateHandler(StateResults),
+		testType:         "wordcount",
+		outcome:          outcome,
+		wordsToEnter:     h.engine.Target(),
+		testRecord:       h.engine.Record(),
+		mainMenu:         h.mainMenu,
 		resultsSelection: []string{
 			"Next Test",
 			"Main Menu",

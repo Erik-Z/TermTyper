@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime"
 	"sync"
 	"syscall"
 	"termtyper/database"
@@ -17,6 +18,7 @@ import (
 	"charm.land/wish/v2/activeterm"
 	"charm.land/wish/v2/bubbletea"
 	lm "charm.land/wish/v2/logging"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/ssh"
 	"github.com/muesli/termenv"
 	"github.com/spf13/cobra"
@@ -99,7 +101,7 @@ var (
 				wish.WithAddress(fmt.Sprintf("%s:%d", resolvedHost, port)),
 				wish.WithHostKeyPath(privateKeyPath),
 				wish.WithMiddleware(
-					bubbletea.Middleware(teaHandler),
+					bubbletea.MiddlewareWithProgramHandler(programHandler),
 					activeterm.Middleware(),
 					lm.Middleware(),
 				),
@@ -176,8 +178,32 @@ func resolveHost(hostFlag string) (string, error) {
 	}
 }
 
+// programHandler builds the tea program for one SSH session. It is wish's
+// default handler, except that on Windows the output is wrapped to compensate
+// for the pty's newline translation (see columnPreservingWriter).
+func programHandler(s ssh.Session) *tea.Program {
+	m, opts := teaHandler(s)
+	opts = append(opts, bubbletea.MakeOptions(s)...)
+	if runtime.GOOS == "windows" {
+		opts = append(opts, tea.WithOutput(newColumnPreservingWriter(s)))
+	}
+	return tea.NewProgram(m, opts...)
+}
+
 func teaHandler(s ssh.Session) (tea.Model, []tea.ProgramOption) {
-	pty, _, _ := s.Pty()
+	pty, _, ok := s.Pty()
+	width, height := windowSize(pty.Window)
+
+	envs := s.Environ()
+	if ok {
+		envs = append(envs, "TERM="+pty.Term)
+	}
+
+	// The SSH session is not a TTY file, so bubbletea would detect no color
+	// support. The client's environment is the truth here. wish does this for
+	// Unix sessions but not on Windows, so do it ourselves on every platform.
+	profile := colorprofile.Env(envs)
+
 	sess := &Session{
 		RemoteAddr:   s.RemoteAddr().String(),
 		LastActivity: time.Now(),
@@ -185,12 +211,39 @@ func teaHandler(s ssh.Session) (tea.Model, []tea.ProgramOption) {
 	}
 
 	m := initModel(
-		termenv.ANSI256,
+		termenvProfile(profile),
 		termenv.ANSIWhite,
-		pty.Window.Width,
-		pty.Window.Height,
+		width,
+		height,
 		sess,
 	)
 
-	return m, nil
+	return m, []tea.ProgramOption{tea.WithColorProfile(profile)}
+}
+
+// windowSize returns the client's terminal size, falling back to a sane
+// default when the client did not report one.
+func windowSize(win ssh.Window) (int, int) {
+	width, height := 80, 24
+	if win.Width > 0 {
+		width = win.Width
+	}
+	if win.Height > 0 {
+		height = win.Height
+	}
+	return width, height
+}
+
+// termenvProfile maps a detected client color profile onto termenv.
+func termenvProfile(p colorprofile.Profile) termenv.Profile {
+	switch p {
+	case colorprofile.TrueColor:
+		return termenv.TrueColor
+	case colorprofile.ANSI256:
+		return termenv.ANSI256
+	case colorprofile.ANSI:
+		return termenv.ANSI
+	default:
+		return termenv.Ascii
+	}
 }

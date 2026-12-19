@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"strings"
 	"testing"
 
 	"charm.land/huh/v2"
@@ -39,6 +40,34 @@ func TestFormStateReturnsInitOnFirstUpdate(t *testing.T) {
 	}
 	if f.pendingInit != nil {
 		t.Error("init command should be handed back exactly once")
+	}
+}
+
+func TestFormStateResizesToTerminal(t *testing.T) {
+	tests := []struct {
+		name      string
+		termWidth int
+		wantMax   int
+	}{
+		{"narrow terminal", 40, 38},
+		{"wide terminal keeps huh's default", 200, maxFormWidth},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFormState(&testFormData{}, buildTestForm)
+			f.Fit(tt.termWidth)
+
+			maxLine := 0
+			for _, line := range strings.Split(f.View(), "\n") {
+				if w := len([]rune(dropAnsiCodes(line))); w > maxLine {
+					maxLine = w
+				}
+			}
+			if maxLine > tt.wantMax {
+				t.Errorf("widest form line = %d, want <= %d", maxLine, tt.wantMax)
+			}
+		})
 	}
 }
 

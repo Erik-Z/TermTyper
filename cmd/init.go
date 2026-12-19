@@ -36,7 +36,10 @@ func getForegroundColor(m *model) termenv.Color {
 }
 
 func (m model) Init() tea.Cmd {
-	return nil
+	// Ask the terminal for its real size. SSH clients on Windows can report
+	// the console buffer size instead of the visible window, which is much
+	// larger; the terminal's own answer arrives as a WindowSizeMsg.
+	return tea.Raw("\x1b[18t")
 }
 
 func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width, height int, sess *Session) model {

@@ -5,6 +5,11 @@ import (
 	"charm.land/huh/v2"
 )
 
+const (
+	minFormWidth = 10
+	maxFormWidth = 80
+)
+
 type formState[T any] struct {
 	form        *huh.Form
 	data        *T
@@ -12,6 +17,7 @@ type formState[T any] struct {
 	message     string
 	messageErr  bool
 	pendingInit tea.Cmd
+	width       int
 }
 
 func newFormState[T any](data *T, build func(*T) *huh.Form) *formState[T] {
@@ -38,6 +44,25 @@ func (f *formState[T]) Update(msg tea.Msg) (done bool, cmd tea.Cmd) {
 	}
 
 	return f.form.State == huh.StateCompleted, tea.Batch(commands...)
+}
+
+// Fit sizes the form to the terminal. huh defaults to 80 columns and never
+// shrinks on its own, which wraps and garbles anything narrower. Call it before
+// rendering; it only does work when the width changed.
+func (f *formState[T]) Fit(termWidth int) {
+	if f.width == termWidth {
+		return
+	}
+	f.width = termWidth
+
+	width := termWidth - 2
+	if width > maxFormWidth {
+		width = maxFormWidth
+	}
+	if width < minFormWidth {
+		width = minFormWidth
+	}
+	f.form.WithWidth(width)
 }
 
 func (f *formState[T]) Reset(message string, isError bool) tea.Cmd {

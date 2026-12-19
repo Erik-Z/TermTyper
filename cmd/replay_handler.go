@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"termtyper/typing"
 	"time"
 
 	"charm.land/bubbles/v2/stopwatch"
@@ -13,8 +14,12 @@ import (
 
 type ReplayHandler struct {
 	*BaseStateHandler
-	test              TestBase
-	results           ResultsHandler
+	engine            *typing.Engine
+	record            []typing.KeyPress
+	next              int
+	wordsToEnter      []rune
+	mainMenu          MainMenuHandler
+	testType          string
 	stopwatch         StopWatch
 	isReplayInProcess bool
 	replayDone        bool
@@ -22,13 +27,14 @@ type ReplayHandler struct {
 	replayCursor      int
 }
 
-func NewReplayHandler(results ResultsHandler) *ReplayHandler {
-	results.test.inputBuffer = make([]rune, 0)
-	results.test.cursor = 0
+func NewReplayHandler(wordsToEnter []rune, record []typing.KeyPress, mainMenu MainMenuHandler, testType string) *ReplayHandler {
 	return &ReplayHandler{
 		BaseStateHandler:  NewBaseStateHandler(StateReplay),
-		test:              results.test,
-		results:           results,
+		engine:            typing.New(wordsToEnter),
+		record:            record,
+		wordsToEnter:      wordsToEnter,
+		mainMenu:          mainMenu,
+		testType:          testType,
 		isReplayInProcess: false,
 		replayDone:        false,
 		replaySelection:   []string{"New Test", "Main Menu", "Replay"},
@@ -50,13 +56,13 @@ func (h *ReplayHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHa
 			case "enter":
 				switch h.replaySelection[h.replayCursor] {
 				case "Replay":
-					return NewReplayHandler(h.results), nil
+					return NewReplayHandler(h.wordsToEnter, h.record, h.mainMenu, h.testType), nil
 				case "New Test":
-					switch h.results.testType {
+					switch h.testType {
 					case "timer":
-						return NewTimerTestHandler(h.results.mainMenu), nil
+						return NewTimerTestHandler(h.mainMenu), nil
 					case "wordcount":
-						return NewWordCountTestHandler(h.results.mainMenu), nil
+						return NewWordCountTestHandler(h.mainMenu), nil
 					}
 
 				case "Main Menu":
@@ -99,26 +105,26 @@ func (h *ReplayHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHa
 	}
 
 	if h.isReplayInProcess {
-		if !h.stopwatch.isRunning && len(h.test.testRecord) > 0 {
+		if !h.stopwatch.isRunning && h.next < len(h.record) {
 			h.stopwatch.startTime = time.Now()
 			commands = append(commands, h.stopwatch.stopwatch.Init())
 			h.stopwatch.isRunning = true
 		}
 
-		if len(h.test.testRecord) > 0 {
-			currentKeyPress := h.test.testRecord[0]
-			if currentKeyPress.timestamp <= h.stopwatch.Elapsed().Milliseconds() {
-				switch currentKeyPress.key {
-				case '\b':
-					handleBackspace(&h.test)
-				default:
-					handleCharacterInputFromRune(currentKeyPress.key, &h.test)
+		if h.next < len(h.record) {
+			currentKeyPress := h.record[h.next]
+			if currentKeyPress.Timestamp <= h.stopwatch.Elapsed().Milliseconds() {
+				at := time.Duration(currentKeyPress.Timestamp) * time.Millisecond
+				if currentKeyPress.Key == '\b' {
+					h.engine.Backspace(at)
+				} else {
+					h.engine.Apply(currentKeyPress.Key, at)
 				}
-				h.test.testRecord = h.test.testRecord[1:]
+				h.next++
 			}
 		}
 
-		if len(h.test.testRecord) == 0 {
+		if h.next == len(h.record) {
 			h.isReplayInProcess = false
 			h.replayDone = true
 
@@ -134,10 +140,10 @@ func (h *ReplayHandler) Render(m *model) string {
 	s := ""
 
 	stopwatchViewSeconds := strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64) + "s"
-	stopwatch := style(stopwatchViewSeconds, m.styles.themeFunc)
-	paragraphView := h.test.renderParagraph(lineLenLimit, m.styles)
+	stopwatchView := style(stopwatchViewSeconds, m.styles.themeFunc)
+	paragraphView := renderEngineParagraph(h.engine, lineLenLimit, m.styles)
 	lines := strings.Split(paragraphView, "\n")
-	cursorLine := findCursorLine(strings.Split(paragraphView, "\n"), h.test.cursor)
+	cursorLine := findCursorLine(lines, h.engine.Cursor())
 
 	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
 
@@ -145,7 +151,7 @@ func (h *ReplayHandler) Render(m *model) string {
 	avgLineLen := averageLineLen(lines)
 	indentBy := uint(math.Max(0, float64(termWidth/2-avgLineLen/2)))
 
-	s += m.indent(stopwatch, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
+	s += m.indent(stopwatchView, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
 	s += "\n\n\n"
 
 	if h.isReplayInProcess {

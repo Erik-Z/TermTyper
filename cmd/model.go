@@ -21,38 +21,17 @@ type model struct {
 
 type State interface{}
 
-type TestBase struct {
-	wordsToEnter  []rune
-	inputBuffer   []rune
-	wpmEachSecond []float64
-	rawInputCount int
-	mistakes      mistakes
-	cursor        int
-	testRecord    []KeyPress
-	mainMenu      MainMenuHandler
-}
-
-type KeyPress struct {
-	key       rune
-	timestamp int64
-}
-
-type mistakes struct {
-	mistakesAt     map[int]bool
-	rawMistakesCnt int
-}
-
 type Timer struct {
-	timer      timer.Model
-	duration   time.Duration
-	timedout   bool
-	isRunning  bool
-	startTime  time.Time
-	elapsed    time.Duration
+	timer     timer.Model
+	duration  time.Duration
+	timedout  bool
+	isRunning bool
+	startTime time.Time
+	elapsed   time.Duration
 }
 
 type StopWatch struct {
-	stopwatch  stopwatch.Model
+	stopwatch stopwatch.Model
 	isRunning bool
 	startTime time.Time
 }
@@ -60,10 +39,10 @@ type StopWatch struct {
 type StringStyle func(string) termenv.Style
 
 type Styles struct {
-	correct  StringStyle
-	mistake  StringStyle
-	cursor   StringStyle
-	toEnter  StringStyle
+	correct   StringStyle
+	mistake   StringStyle
+	cursor    StringStyle
+	toEnter   StringStyle
 	themeFunc StringStyle
 }
 

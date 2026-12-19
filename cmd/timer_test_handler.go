@@ -3,6 +3,7 @@ package cmd
 import (
 	"math"
 	"strings"
+	"termtyper/typing"
 	"time"
 
 	"charm.land/bubbles/v2/timer"
@@ -12,9 +13,9 @@ import (
 
 type TimerTestHandler struct {
 	*BaseStateHandler
-	base      TestBase
-	completed bool
-	timer     Timer
+	mainMenu MainMenuHandler
+	engine   *typing.Engine
+	timer    Timer
 }
 
 func NewTimerTestHandler(menu MainMenuHandler) *TimerTestHandler {
@@ -22,24 +23,14 @@ func NewTimerTestHandler(menu MainMenuHandler) *TimerTestHandler {
 	menu.timerTestWordGenerator.Punctuation = menu.currentUser.Config.Punctuation
 	return &TimerTestHandler{
 		BaseStateHandler: NewBaseStateHandler(StateTimerTest),
+		mainMenu:         menu,
+		engine:           typing.New(menu.timerTestWordGenerator.Generate("Common words")),
 		timer: Timer{
 			timer:     timer.New(testDuration),
 			duration:  testDuration,
 			isRunning: false,
 			timedout:  false,
 		},
-		base: TestBase{
-			wordsToEnter:  menu.timerTestWordGenerator.Generate("Common words"),
-			inputBuffer:   make([]rune, 0),
-			rawInputCount: 0,
-			mistakes: mistakes{
-				mistakesAt:     make(map[int]bool, 0),
-				rawMistakesCnt: 0,
-			},
-			cursor:   0,
-			mainMenu: menu,
-		},
-		completed: false,
 	}
 }
 
@@ -50,14 +41,6 @@ func (h *TimerTestHandler) HandleInput(msg tea.Msg, context *StateContext) (Stat
 		timerUpdate, cmdUpdate := h.timer.timer.Update(msg)
 		h.timer.timer = timerUpdate
 		commands = append(commands, cmdUpdate)
-
-		elapsedSeconds := h.timer.Elapsed().Seconds()
-		if int(elapsedSeconds) > len(h.base.wpmEachSecond) {
-			elapsedMinutes := elapsedSeconds / 60.0
-			if elapsedMinutes > 0 {
-				h.base.wpmEachSecond = append(h.base.wpmEachSecond, h.base.calculateNormalizedWpm(elapsedMinutes))
-			}
-		}
 
 		if h.timer.timer.Timedout() {
 			h.timer.timedout = true
@@ -73,26 +56,23 @@ func (h *TimerTestHandler) HandleInput(msg tea.Msg, context *StateContext) (Stat
 				return NewMainMenuHandler(context.model.session.User, context.model), nil
 			}
 
-		case "backspace":
-			handleBackspace(&h.base)
-			recordInputBackspace(&h.base, h.timer.Elapsed().Milliseconds())
-		case "ctrl+t":
-			// Delete entire word
-			handleCtrlBackspace(&h.base)
 		case "ctrl+q":
 			return NewMainMenuHandler(context.model.session.User, context.model), nil
 		case "ctrl+r":
-			return NewTimerTestHandler(h.base.mainMenu), nil
+			return NewTimerTestHandler(h.mainMenu), nil
+
+		case "backspace", "ctrl+backspace", "ctrl+t":
+			handleTypingKey(h.engine, msg, h.timer.Elapsed())
+
 		default:
-			if len(msg.Text) > 0 || msg.String() == "space" {
+			if isTextKey(msg) {
 				if !h.timer.isRunning {
 					h.timer.startTime = time.Now()
 					commands = append(commands, h.timer.timer.Init())
 					h.timer.isRunning = true
 				}
 
-				handleCharacterInputFromMsg(msg, &h.base)
-				recordInput(msg, &h.base, h.timer.Elapsed().Milliseconds())
+				handleTypingKey(h.engine, msg, h.timer.Elapsed())
 			}
 		}
 	}
@@ -103,12 +83,12 @@ func (h *TimerTestHandler) HandleInput(msg tea.Msg, context *StateContext) (Stat
 func (h *TimerTestHandler) Render(m *model) string {
 	termWidth, termHeight := m.width-2, m.height-2
 
-	timer := style(h.timer.timer.View(), m.styles.themeFunc)
+	timerView := style(h.timer.timer.View(), m.styles.themeFunc)
 	s := ""
 
-	paragraph := h.base.renderParagraph(lineLenLimit, m.styles)
+	paragraph := renderEngineParagraph(h.engine, lineLenLimit, m.styles)
 	lines := strings.Split(paragraph, "\n")
-	cursorLine := findCursorLine(lines, h.base.cursor)
+	cursorLine := findCursorLine(lines, h.engine.Cursor())
 
 	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
 
@@ -116,14 +96,14 @@ func (h *TimerTestHandler) Render(m *model) string {
 	avgLineLen := averageLineLen(lines)
 	indentBy := uint(math.Max(0, float64(termWidth/2-avgLineLen/2)))
 
-	s += m.indent(timer, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
+	s += m.indent(timerView, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
 
 	if !h.timer.isRunning {
 		s += "\n\n\n"
 		s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("ctrl+r to restart, ctrl+q to menu", m.styles.toEnter))
 	}
 
-	return s + "\n" //+ string(h.base.inputBuffer)
+	return s + "\n"
 }
 
 func (h *TimerTestHandler) ValidateTransition(to StateType, context *StateContext) bool {
@@ -136,27 +116,21 @@ func (h *TimerTestHandler) ValidateTransition(to StateType, context *StateContex
 	return false
 }
 
-func (test TimerTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {
-	elapsedMinutes := test.timer.duration.Minutes()
-	wpm := test.base.calculateNormalizedWpm(elapsedMinutes)
+func (h *TimerTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {
+	outcome := h.engine.Outcome(h.timer.duration)
 	wpmChart := NewWPMChartBubble(m.width/2, m.height/2)
-	wpmChart.UpdateData(test.base.wpmEachSecond)
+	wpmChart.UpdateData(outcome.WPMEachSecond)
 
-	accuracy := test.base.calculateAccuracy()
-	isPunctuation := test.base.mainMenu.currentUser.Config.Punctuation
+	isPunctuation := h.mainMenu.currentUser.Config.Punctuation
 
-	saveTestResult(context, "timer", int(test.timer.duration.Seconds()), test.timer.duration.Seconds(), wpm, accuracy, isPunctuation, test.base.rawInputCount, test.base.mistakes.rawMistakesCnt)
+	saveTestResult(context, outcome, "timer", int(h.timer.duration.Seconds()), isPunctuation)
 
 	return ResultsHandler{
-		testType:      "timer",
-		wpm:           int(wpm),
-		accuracy:      accuracy,
-		rawWpm:        int(test.base.calculateRawWpm(elapsedMinutes)),
-		cpm:           test.base.calculateCpm(elapsedMinutes),
-		time:          test.timer.duration,
-		test:          test.base,
-		wpmEachSecond: test.base.wpmEachSecond,
-		mainMenu:      test.base.mainMenu,
+		testType:     "timer",
+		outcome:      outcome,
+		wordsToEnter: h.engine.Target(),
+		testRecord:   h.engine.Record(),
+		mainMenu:     h.mainMenu,
 		resultsSelection: []string{
 			"Next Test",
 			"Main Menu",

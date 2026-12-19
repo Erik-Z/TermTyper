@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"termtyper/typing"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -36,83 +37,81 @@ func (m model) View() tea.View {
 	return v
 }
 
-func (base *TestBase) renderParagraph(lineLimit int, styles Styles) string {
-	paragraph := base.renderInput(styles)
-	paragraph += base.renderCursor(styles)
-	paragraph += base.renderWordsToEnter(styles)
-
-	wrappedParagraph := wrapParagraph(paragraph, lineLimit)
-	return wrappedParagraph
+func renderEngineParagraph(engine *typing.Engine, lineLimit int, styles Styles) string {
+	return renderParagraphParts(engine.Input(), engine.Target(), engine.Mistakes(), lineLimit, styles)
 }
 
-func (base *TestBase) renderParagraphZenMode(lineLimit int, styles Styles) string {
-	paragraph := base.renderInputZenMode(styles)
-	paragraph += base.renderCursorZenMode(styles)
+func renderParagraphParts(input, target []rune, mistakesAt []int, lineLimit int, styles Styles) string {
+	paragraph := renderInput(input, mistakesAt, target, styles)
+	paragraph += renderCursor(input, target, styles)
+	paragraph += renderWordsToEnter(input, target, styles)
 
-	wrappedParagraph := wrapParagraph(paragraph, lineLimit)
-	return wrappedParagraph
+	return wrapParagraph(paragraph, lineLimit)
 }
 
-func (base *TestBase) renderCursorZenMode(styles Styles) string {
-	cursorLetter := [1]rune{' '}
+func renderEngineZenParagraph(engine *typing.Engine, lineLimit int, styles Styles) string {
+	paragraph := renderInputZenMode(engine.Input(), styles)
+	paragraph += renderCursorZenMode(styles)
 
-	return style(string(cursorLetter[:]), styles.cursor)
+	return wrapParagraph(paragraph, lineLimit)
 }
 
-func (base *TestBase) renderInputZenMode(styles Styles) string {
-	var input strings.Builder
-	input.WriteString(styleAll(base.inputBuffer, styles.correct))
-	return input.String()
+func renderCursorZenMode(styles Styles) string {
+	return style(" ", styles.cursor)
 }
 
-func (base *TestBase) renderInput(styles Styles) string {
-	mistakes := mapToKeysSlice(base.mistakes.mistakesAt)
+func renderInputZenMode(input []rune, styles Styles) string {
+	var output strings.Builder
+	output.WriteString(styleAll(input, styles.correct))
+	return output.String()
+}
+
+func renderInput(input []rune, mistakesAt []int, target []rune, styles Styles) string {
+	mistakes := append([]int(nil), mistakesAt...)
 	sort.Ints(mistakes)
 
-	var input strings.Builder
+	var output strings.Builder
 
 	if len(mistakes) == 0 {
-		input.WriteString(styleAll(base.inputBuffer, styles.correct))
+		output.WriteString(styleAll(input, styles.correct))
 	} else {
 		previousMistake := -1
 
 		for _, mistakeAt := range mistakes {
-			sliceUntilMistake := base.inputBuffer[previousMistake+1 : mistakeAt]
+			sliceUntilMistake := input[previousMistake+1 : mistakeAt]
 
-			var mistakeSlice []rune
-			mistakeSlice = base.wordsToEnter[mistakeAt : mistakeAt+1]
+			mistakeSlice := target[mistakeAt : mistakeAt+1]
 			if string(mistakeSlice) == " " {
-				mistakeSlice = base.inputBuffer[mistakeAt : mistakeAt+1]
+				mistakeSlice = input[mistakeAt : mistakeAt+1]
 			}
 
-			input.WriteString(styleAll(sliceUntilMistake, styles.correct))
-			input.WriteString(style(string(mistakeSlice), styles.mistake))
+			output.WriteString(styleAll(sliceUntilMistake, styles.correct))
+			output.WriteString(style(string(mistakeSlice), styles.mistake))
 
 			previousMistake = mistakeAt
 		}
 
-		inputAfterLastMistake := base.inputBuffer[previousMistake+1:]
-		input.WriteString(styleAll(inputAfterLastMistake, styles.correct))
+		inputAfterLastMistake := input[previousMistake+1:]
+		output.WriteString(styleAll(inputAfterLastMistake, styles.correct))
 	}
 
-	return input.String()
+	return output.String()
 }
 
-func (base *TestBase) renderCursor(styles Styles) string {
-	if len(base.inputBuffer) == len(base.wordsToEnter) {
-		s := [1]rune{' '}
-		return style(string(s[:]), styles.cursor)
+func renderCursor(input, target []rune, styles Styles) string {
+	if len(input) == len(target) {
+		return style(" ", styles.cursor)
 	}
-	cursorLetter := base.wordsToEnter[len(base.inputBuffer) : len(base.inputBuffer)+1]
+	cursorLetter := target[len(input) : len(input)+1]
 
 	return style(string(cursorLetter), styles.cursor)
 }
 
-func (base *TestBase) renderWordsToEnter(styles Styles) string {
-	if len(base.inputBuffer) == len(base.wordsToEnter) {
+func renderWordsToEnter(input, target []rune, styles Styles) string {
+	if len(input) == len(target) {
 		return ""
 	}
-	wordsToEnter := base.wordsToEnter[len(base.inputBuffer)+1:]
+	wordsToEnter := target[len(input)+1:]
 
 	return style(string(wordsToEnter), styles.toEnter)
 }

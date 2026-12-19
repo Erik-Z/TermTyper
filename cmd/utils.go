@@ -3,17 +3,11 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"strconv"
 	"termtyper/database"
+	"termtyper/typing"
 )
-
-func mapToKeysSlice(mp map[int]bool) []int {
-	acc := []int{}
-	for key := range mp {
-		acc = append(acc, key)
-	}
-	return acc
-}
 
 func averageStringLen(strings []string) int {
 	var totalLen int = 0
@@ -39,24 +33,6 @@ func averageLineLen(lines []string) int {
 	}
 
 	return averageStringLen(lines)
-}
-
-func deleteLastChar(input []rune) []rune {
-	len := len(input)
-	if len == 0 {
-		return input
-	} else {
-		return input[:len-1]
-	}
-}
-
-func containsChar(input []rune, char rune) bool {
-	for _, item := range input {
-		if item == char {
-			return true
-		}
-	}
-	return false
 }
 
 func MapToUserConfig(m map[string]interface{}) (*database.UserConfig, error) {
@@ -146,7 +122,7 @@ func convertToInt(val interface{}) (int, error) {
 	}
 }
 
-func saveTestResult(context *StateContext, testType string, testValue int, duration float64, wpm float64, accuracy float64, isPunctuation bool, rawInputCount int, mistakesCount int) {
+func saveTestResult(context *StateContext, outcome typing.TestOutcome, testType string, testValue int, isPunctuation bool) {
 	userID := context.model.session.User.Id
 	if userID <= 0 {
 		return
@@ -156,14 +132,16 @@ func saveTestResult(context *StateContext, testType string, testValue int, durat
 		UserID:        userID,
 		TestType:      testType,
 		TestValue:     testValue,
-		Duration:      duration,
-		WPM:          wpm,
-		WordsTyped:    rawInputCount / 5,
-		Accuracy:      accuracy,
+		Duration:      outcome.Duration.Seconds(),
+		WPM:           outcome.WPM,
+		WordsTyped:    outcome.RawInputCount / 5,
+		Accuracy:      outcome.Accuracy,
 		IsPunctuation: isPunctuation,
-		RawChars:      rawInputCount,
-		MistakesCount: mistakesCount,
+		RawChars:      outcome.RawInputCount,
+		MistakesCount: outcome.MistakesCount,
 	}
 
-	_ = database.SaveTestResult(context.model.context.UserRepository, record)
+	if err := database.SaveTestResult(context.model.context.UserRepository, record); err != nil {
+		log.Printf("failed to save test result: %v", err)
+	}
 }

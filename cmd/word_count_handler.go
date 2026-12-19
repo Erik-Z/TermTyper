@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"termtyper/typing"
 	"time"
 
 	"charm.land/bubbles/v2/stopwatch"
@@ -14,8 +15,8 @@ import (
 type WordCountTestHandler struct {
 	*BaseStateHandler
 	stopwatch StopWatch
-	base      TestBase
-	completed bool
+	engine    *typing.Engine
+	mainMenu  MainMenuHandler
 }
 
 func NewWordCountTestHandler(menu MainMenuHandler) *WordCountTestHandler {
@@ -27,18 +28,8 @@ func NewWordCountTestHandler(menu MainMenuHandler) *WordCountTestHandler {
 			stopwatch: stopwatch.New(),
 			isRunning: false,
 		},
-		base: TestBase{
-			wordsToEnter:  menu.wordTestWordGenerator.Generate("Common words"),
-			inputBuffer:   make([]rune, 0),
-			rawInputCount: 0,
-			mistakes: mistakes{
-				mistakesAt:     make(map[int]bool, 0),
-				rawMistakesCnt: 0,
-			},
-			cursor:   0,
-			mainMenu: menu,
-		},
-		completed: false,
+		mainMenu: menu,
+		engine:   typing.New(menu.wordTestWordGenerator.Generate("Common words")),
 	}
 }
 
@@ -55,14 +46,6 @@ func (h *WordCountTestHandler) HandleInput(msg tea.Msg, context *StateContext) (
 		h.stopwatch.stopwatch = stopwatchUpdate
 		commands = append(commands, cmdUpdate)
 
-		elapsedSeconds := h.stopwatch.Elapsed().Seconds()
-		if int(elapsedSeconds) > len(h.base.wpmEachSecond) {
-			elapsedMinutes := elapsedSeconds / 60.0
-			if elapsedMinutes > 0 {
-				h.base.wpmEachSecond = append(h.base.wpmEachSecond, h.base.calculateNormalizedWpm(elapsedMinutes))
-			}
-		}
-
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc":
@@ -72,29 +55,23 @@ func (h *WordCountTestHandler) HandleInput(msg tea.Msg, context *StateContext) (
 		case "ctrl+q":
 			return NewMainMenuHandler(context.model.session.User, context.model), nil
 		case "ctrl+r":
-			return NewWordCountTestHandler(h.base.mainMenu), nil
-
-		case "backspace":
-			handleBackspace(&h.base)
-			recordInputBackspace(&h.base, h.stopwatch.Elapsed().Milliseconds())
-		case "ctrl+t":
-			handleCtrlBackspace(&h.base)
+			return NewWordCountTestHandler(h.mainMenu), nil
+		case "backspace", "ctrl+backspace", "ctrl+t":
+			handleTypingKey(h.engine, msg, h.stopwatch.Elapsed())
 		default:
-			if len(msg.Text) > 0 || msg.String() == "space" {
+			if isTextKey(msg) {
 				if !h.stopwatch.isRunning {
 					h.stopwatch.startTime = time.Now()
 					commands = append(commands, h.stopwatch.stopwatch.Init())
 					h.stopwatch.isRunning = true
 				}
 
-				handleCharacterInputFromMsg(msg, &h.base)
-				recordInput(msg, &h.base, h.stopwatch.Elapsed().Milliseconds())
+				handleTypingKey(h.engine, msg, h.stopwatch.Elapsed())
 			}
 		}
 	}
 
-	if len(h.base.wordsToEnter) == len(h.base.inputBuffer) &&
-		!h.base.mistakes.mistakesAt[len(h.base.inputBuffer)-1] {
+	if h.engine.Done() {
 		results := h.calculateResults(context.model, context)
 		return &results, tea.Batch(commands...)
 	}
@@ -106,10 +83,10 @@ func (h *WordCountTestHandler) Render(m *model) string {
 	termWidth, termHeight := m.width-2, m.height-2
 	s := ""
 	stopwatchViewSeconds := strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64) + "s"
-	stopwatch := style(stopwatchViewSeconds, m.styles.themeFunc)
-	paragraphView := h.base.renderParagraph(lineLenLimit, m.styles)
+	stopwatchView := style(stopwatchViewSeconds, m.styles.themeFunc)
+	paragraphView := renderEngineParagraph(h.engine, lineLenLimit, m.styles)
 	lines := strings.Split(paragraphView, "\n")
-	cursorLine := findCursorLine(strings.Split(paragraphView, "\n"), h.base.cursor)
+	cursorLine := findCursorLine(lines, h.engine.Cursor())
 
 	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
 
@@ -117,7 +94,7 @@ func (h *WordCountTestHandler) Render(m *model) string {
 	avgLineLen := averageLineLen(lines)
 	indentBy := uint(math.Max(0, float64(termWidth/2-avgLineLen/2)))
 
-	s += m.indent(stopwatch, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
+	s += m.indent(stopwatchView, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
 	s += "\n\n\n"
 	s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("ctrl+r to restart, ctrl+q to menu", m.styles.toEnter))
 
@@ -134,27 +111,22 @@ func (h *WordCountTestHandler) ValidateTransition(to StateType, context *StateCo
 	return false
 }
 
-func (test WordCountTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {
-	elapsedMinutes := test.stopwatch.Elapsed().Minutes()
-	wpm := test.base.calculateNormalizedWpm(elapsedMinutes)
+func (h *WordCountTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {
+	duration := h.stopwatch.Elapsed()
+	outcome := h.engine.Outcome(duration)
 	wpmChart := NewWPMChartBubble(m.width/2, m.height/2)
-	wpmChart.UpdateData(test.base.wpmEachSecond)
+	wpmChart.UpdateData(outcome.WPMEachSecond)
 
-	accuracy := test.base.calculateAccuracy()
-	isPunctuation := test.base.mainMenu.currentUser.Config.Punctuation
+	isPunctuation := h.mainMenu.currentUser.Config.Punctuation
 
-	saveTestResult(context, "words", test.base.mainMenu.currentUser.Config.Words, test.stopwatch.Elapsed().Seconds(), wpm, accuracy, isPunctuation, test.base.rawInputCount, test.base.mistakes.rawMistakesCnt)
+	saveTestResult(context, outcome, "words", h.mainMenu.currentUser.Config.Words, isPunctuation)
 
 	return ResultsHandler{
-		testType:      "wordcount",
-		wpm:           int(wpm),
-		accuracy:      accuracy,
-		rawWpm:        int(test.base.calculateRawWpm(elapsedMinutes)),
-		cpm:           test.base.calculateCpm(elapsedMinutes),
-		time:          test.stopwatch.Elapsed(),
-		test:          test.base,
-		wpmEachSecond: test.base.wpmEachSecond,
-		mainMenu:      test.base.mainMenu,
+		testType:     "wordcount",
+		outcome:      outcome,
+		wordsToEnter: h.engine.Target(),
+		testRecord:   h.engine.Record(),
+		mainMenu:     h.mainMenu,
 		resultsSelection: []string{
 			"Next Test",
 			"Main Menu",

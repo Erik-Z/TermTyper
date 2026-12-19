@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"termtyper/typing"
 	"testing"
 	"time"
 )
@@ -9,22 +10,22 @@ func TestStopWatchElapsedAccuracy(t *testing.T) {
 	tests := []struct {
 		name         string
 		waitDuration time.Duration
-		tolerance   time.Duration
+		tolerance    time.Duration
 	}{
 		{
 			name:         "1 second wait",
 			waitDuration: time.Second,
-			tolerance:   100 * time.Millisecond,
+			tolerance:    100 * time.Millisecond,
 		},
 		{
 			name:         "500 milliseconds wait",
 			waitDuration: 500 * time.Millisecond,
-			tolerance:   100 * time.Millisecond,
+			tolerance:    100 * time.Millisecond,
 		},
 		{
 			name:         "2 seconds wait",
 			waitDuration: 2 * time.Second,
-			tolerance:   150 * time.Millisecond,
+			tolerance:    150 * time.Millisecond,
 		},
 	}
 
@@ -70,17 +71,17 @@ func TestTimerElapsedAccuracy(t *testing.T) {
 	tests := []struct {
 		name         string
 		waitDuration time.Duration
-		tolerance   time.Duration
+		tolerance    time.Duration
 	}{
 		{
 			name:         "1 second wait",
 			waitDuration: time.Second,
-			tolerance:   100 * time.Millisecond,
+			tolerance:    100 * time.Millisecond,
 		},
 		{
 			name:         "500 milliseconds wait",
 			waitDuration: 500 * time.Millisecond,
-			tolerance:   100 * time.Millisecond,
+			tolerance:    100 * time.Millisecond,
 		},
 	}
 
@@ -137,40 +138,29 @@ func TestTimerElapsedTimedOut(t *testing.T) {
 }
 
 func TestReplayKeyPressTiming(t *testing.T) {
-	now := time.Now()
-	results := ResultsHandler{
-		test: TestBase{
-			testRecord: []KeyPress{
-				{key: 'h', timestamp: 0},
-				{key: 'e', timestamp: 100},
-				{key: 'l', timestamp: 200},
-				{key: 'l', timestamp: 300},
-				{key: 'o', timestamp: 400},
-			},
-			wordsToEnter: []rune("hello"),
-		},
+	record := []typing.KeyPress{
+		{Key: 'h', Timestamp: 0},
+		{Key: 'e', Timestamp: 100},
+		{Key: 'l', Timestamp: 200},
+		{Key: 'l', Timestamp: 300},
+		{Key: 'o', Timestamp: 400},
 	}
 
-	handler := NewReplayHandler(results)
-	if handler == nil {
-		t.Fatal("ReplayHandler should not be nil")
-	}
+	handler := NewReplayHandler([]rune("hello"), record, MainMenuHandler{}, "timer")
 
-	if len(handler.test.testRecord) != 5 {
-		t.Errorf("expected 5 test records, got %d", len(handler.test.testRecord))
-	}
-
-	if handler.test.wordsToEnter == nil {
-		t.Error("wordsToEnter should not be nil")
-	}
-
-	handler.stopwatch.startTime = now
+	// Pretend the replay clock has already run past every recorded key.
+	handler.stopwatch.startTime = time.Now().Add(-500 * time.Millisecond)
 	handler.stopwatch.isRunning = true
 	handler.isReplayInProcess = true
 
-	time.Sleep(450 * time.Millisecond)
+	for range record {
+		handler.HandleInput(nil, &StateContext{})
+	}
 
-	if len(handler.test.testRecord) != 0 {
-		t.Errorf("expected 0 remaining records after 450ms, got %d", len(handler.test.testRecord))
+	if got := string(handler.engine.Input()); got != "hello" {
+		t.Errorf("replayed input = %q, want %q", got, "hello")
+	}
+	if !handler.replayDone {
+		t.Error("replayDone = false, want true")
 	}
 }

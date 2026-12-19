@@ -2,9 +2,7 @@ package cmd
 
 import (
 	"fmt"
-	"math"
-	"strings"
-	"time"
+	"termtyper/typing"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -12,49 +10,37 @@ import (
 
 type ResultsHandler struct {
 	*BaseStateHandler
-	testType string
-	wpm      int
-	accuracy float64
-	//deltaWpm         float64
-	rawWpm int
-	cpm    int
-	time   time.Duration
-	//wordList         string
-	test             TestBase
-	wpmEachSecond    []float64
+	testType         string
+	outcome          typing.TestOutcome
+	wordsToEnter     []rune
+	testRecord       []typing.KeyPress
 	mainMenu         MainMenuHandler
 	resultsSelection []string
 	cursor           int
 	wpmChart         *WPMChartBubble
 }
 
-func NewResultsHandler() *ResultsHandler {
-	return &ResultsHandler{
-		BaseStateHandler: NewBaseStateHandler(StateResults),
-	}
-}
-
 func (h *ResultsHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
-	//TODO: Fix this
 	newCursor := h.cursor
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
-
 		case "esc":
 			return NewMainMenuHandler(context.model.session.User, context.model), nil
 
 		case "enter":
-			if h.resultsSelection[newCursor] == "Next Test" {
-				if h.testType == "timer" {
+			switch h.resultsSelection[newCursor] {
+			case "Next Test":
+				switch h.testType {
+				case "timer":
 					return NewTimerTestHandler(h.mainMenu), nil
-				} else if h.testType == "wordcount" {
+				case "wordcount":
 					return NewWordCountTestHandler(h.mainMenu), nil
 				}
-			} else if h.resultsSelection[newCursor] == "Main Menu" {
+			case "Main Menu":
 				return NewMainMenuHandler(context.model.session.User, context.model), nil
-			} else if h.resultsSelection[newCursor] == "Replay" {
-				return NewReplayHandler(*h), nil
+			case "Replay":
+				return NewReplayHandler(h.wordsToEnter, h.testRecord, h.mainMenu, h.testType), nil
 			}
 
 		case "left", "h":
@@ -82,17 +68,10 @@ func (h *ResultsHandler) Render(m *model) string {
 	title := style("Test Results", m.styles.themeFunc)
 	title = lipgloss.NewStyle().PaddingBottom(1).Render(title)
 
-	var content []string
-	content = append(content, fmt.Sprintf("WPM: %d", h.wpm))
-	content = append(content, fmt.Sprintf("Accuracy: %.1f%%", h.accuracy))
-
-	// if h.results.testType == "timer" {
-	// 	content = append(content, fmt.Sprintf("Time: %s", formatDuration(h.results.duration)))
-	// 	content = append(content, fmt.Sprintf("Words: %d", h.results.wordsTyped))
-	// } else if h.results.testType == "wordcount" {
-	// 	content = append(content, fmt.Sprintf("Words: %d/%d", h.results.wordsTyped, h.results.targetWords))
-	// 	content = append(content, fmt.Sprintf("Time: %s", formatDuration(h.results.duration)))
-	// }
+	content := []string{
+		fmt.Sprintf("WPM: %d", int(h.outcome.WPM)),
+		fmt.Sprintf("Accuracy: %.1f%%", h.outcome.Accuracy),
+	}
 
 	var menuItems []string
 	menuItemsStyle := lipgloss.NewStyle().Padding(0, 0, 0, 0)
@@ -124,40 +103,4 @@ func (h *ResultsHandler) ValidateTransition(to StateType, context *StateContext)
 		}
 	}
 	return false
-}
-
-func formatDuration(d time.Duration) string {
-	if d < time.Second {
-		return fmt.Sprintf("%.2fs", d.Seconds())
-	}
-	return fmt.Sprintf("%.1fs", d.Seconds())
-}
-
-func (base TestBase) calculateRawWpm(elapsedMinutes float64) float64 {
-	return base.calculateWpm(len(strings.Split(string(base.inputBuffer), " ")), elapsedMinutes)
-}
-
-func (base TestBase) calculateWpm(characterCount int, elapsedMinutes float64) float64 {
-	if elapsedMinutes == 0 {
-		return 0
-	} else {
-		grossWpm := float64(characterCount) / elapsedMinutes
-		netWpm := grossWpm - float64(len(base.mistakes.mistakesAt))/elapsedMinutes
-
-		return math.Max(0, netWpm)
-	}
-}
-
-func (base TestBase) calculateNormalizedWpm(elapsedMinutes float64) float64 {
-	return base.calculateWpm(len(base.inputBuffer)/5, elapsedMinutes)
-}
-
-func (base TestBase) calculateCpm(elapsedMinutes float64) int {
-	return int(float64(base.rawInputCount) / elapsedMinutes)
-}
-
-func (base TestBase) calculateAccuracy() float64 {
-	mistakesRate := float64(base.mistakes.rawMistakesCnt*100) / float64(base.rawInputCount)
-	accuracy := 100 - mistakesRate
-	return accuracy
 }

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"strings"
+	"termtyper/typing"
 
 	"charm.land/bubbles/v2/stopwatch"
 	tea "charm.land/bubbletea/v2"
@@ -10,28 +11,20 @@ import (
 
 type ZenModeHandler struct {
 	*BaseStateHandler
-	base      TestBase
+	engine    *typing.Engine
 	stopwatch StopWatch
+	mainMenu  MainMenuHandler
 }
 
 func NewZenModeHandler(menu MainMenuHandler) *ZenModeHandler {
 	return &ZenModeHandler{
 		BaseStateHandler: NewBaseStateHandler(StateZenMode),
+		mainMenu:         menu,
 		stopwatch: StopWatch{
 			stopwatch: stopwatch.New(),
 			isRunning: false,
 		},
-		base: TestBase{
-			wordsToEnter:  make([]rune, 0),
-			inputBuffer:   make([]rune, 0),
-			rawInputCount: 0,
-			mistakes: mistakes{
-				mistakesAt:     make(map[int]bool, 0),
-				rawMistakesCnt: 0,
-			},
-			cursor:   0,
-			mainMenu: menu,
-		},
+		engine: typing.NewZen(),
 	}
 }
 
@@ -48,11 +41,6 @@ func (h *ZenModeHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 		h.stopwatch.stopwatch = stopwatchUpdate
 		commands = append(commands, cmdUpdate)
 
-		elapsedMinutes := h.stopwatch.stopwatch.Elapsed().Minutes()
-		if elapsedMinutes != 0 {
-			h.base.wpmEachSecond = append(h.base.wpmEachSecond, h.base.calculateNormalizedWpm(elapsedMinutes))
-		}
-
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc":
@@ -62,19 +50,17 @@ func (h *ZenModeHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 		case "ctrl+w":
 			return NewMainMenuHandler(context.model.session.User, context.model), nil
 		case "ctrl+r":
-			return NewZenModeHandler(h.base.mainMenu), nil
-		case "ctrl+backspace":
-			handleCtrlBackspace(&h.base)
-		case "backspace":
-			handleBackspace(&h.base)
+			return NewZenModeHandler(h.mainMenu), nil
+		case "backspace", "ctrl+backspace", "ctrl+t":
+			handleTypingKey(h.engine, msg, h.stopwatch.Elapsed())
 		default:
-			if len(msg.Text) > 0 || msg.String() == "space" {
+			if isTextKey(msg) {
 				if !h.stopwatch.isRunning {
 					commands = append(commands, h.stopwatch.stopwatch.Init())
 					h.stopwatch.isRunning = true
 				}
 
-				handleCharacterInputZenMode(msg, &h.base)
+				handleTypingKey(h.engine, msg, h.stopwatch.Elapsed())
 			}
 		}
 	}
@@ -85,15 +71,15 @@ func (h *ZenModeHandler) Render(m *model) string {
 	s := ""
 	termWidth, termHeight := m.width-2, m.height-2
 
-	stopwatch := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc)
-	paragraphView := h.base.renderParagraphZenMode(lineLenLimit, m.styles)
+	stopwatchView := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc)
+	paragraphView := renderEngineZenParagraph(h.engine, lineLenLimit, m.styles)
 	lines := strings.Split(paragraphView, "\n")
 
-	cursorLine := findCursorLine(strings.Split(paragraphView, "\n"), h.base.cursor)
+	cursorLine := findCursorLine(lines, h.engine.Cursor())
 	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
 	s += positionVertically(termHeight)
 
-	s += stopwatch + "\n\n" + linesAroundCursor
+	s += stopwatchView + "\n\n" + linesAroundCursor
 	if !h.stopwatch.isRunning {
 		s += "\n\n\n"
 		s += style("ctrl+r to restart, ctrl+q to menu", m.styles.toEnter)

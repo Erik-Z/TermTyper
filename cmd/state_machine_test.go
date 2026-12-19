@@ -155,11 +155,11 @@ func TestStateMachineRender(t *testing.T) {
 	themeColor := "#FF00FF"
 
 	m := &model{
-		width:       80,
-		height:      24,
-		termProfile: termProfile,
+		width:           80,
+		height:          24,
+		termProfile:     termProfile,
 		foregroundColor: foregroundColor,
-		styles:     createStyles(termProfile, foregroundColor, themeColor),
+		styles:          createStyles(termProfile, foregroundColor, themeColor),
 	}
 	sm := NewStateMachine(m)
 

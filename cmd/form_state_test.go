@@ -18,19 +18,27 @@ func buildTestForm(d *testFormData) *huh.Form {
 	)
 }
 
-func TestFormStateUpdateInitializes(t *testing.T) {
-	data := &testFormData{}
-	f := newFormState(data, buildTestForm)
+func TestFormStateViewBeforeUpdate(t *testing.T) {
+	f := newFormState(&testFormData{name: "hello"}, buildTestForm)
 
-	done, cmd := f.Update(nil)
+	if f.View() == "" {
+		t.Error("form should render before the first update")
+	}
+}
+
+func TestFormStateReturnsInitOnFirstUpdate(t *testing.T) {
+	f := newFormState(&testFormData{}, buildTestForm)
+
+	if f.pendingInit == nil {
+		t.Fatal("form should be initialized on construction")
+	}
+
+	done, _ := f.Update(nil)
 	if done {
 		t.Error("fresh form should not be done")
 	}
-	if cmd == nil {
-		t.Error("first update should return the form init command")
-	}
-	if !f.initialized {
-		t.Error("form should be initialized after the first update")
+	if f.pendingInit != nil {
+		t.Error("init command should be handed back exactly once")
 	}
 }
 

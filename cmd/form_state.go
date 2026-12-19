@@ -5,32 +5,30 @@ import (
 	"charm.land/huh/v2"
 )
 
-// formState owns the lifecycle of one huh form: its model, data, status
-// message, initialization and rebuild after a submit.
 type formState[T any] struct {
 	form        *huh.Form
 	data        *T
 	build       func(*T) *huh.Form
 	message     string
 	messageErr  bool
-	initialized bool
+	pendingInit tea.Cmd
 }
 
 func newFormState[T any](data *T, build func(*T) *huh.Form) *formState[T] {
-	return &formState[T]{
-		form:  build(data),
+	f := &formState[T]{
 		data:  data,
 		build: build,
 	}
+	f.form = build(data)
+	f.pendingInit = f.form.Init()
+	return f
 }
 
-// Update advances the form, initializing it on the first message. done is true
-// once the form has been submitted.
 func (f *formState[T]) Update(msg tea.Msg) (done bool, cmd tea.Cmd) {
 	var commands []tea.Cmd
-	if !f.initialized {
-		f.initialized = true
-		commands = append(commands, f.form.Init())
+	if f.pendingInit != nil {
+		commands = append(commands, f.pendingInit)
+		f.pendingInit = nil
 	}
 
 	updatedForm, formCmd := f.form.Update(msg)
@@ -42,13 +40,10 @@ func (f *formState[T]) Update(msg tea.Msg) (done bool, cmd tea.Cmd) {
 	return f.form.State == huh.StateCompleted, tea.Batch(commands...)
 }
 
-// Reset rebuilds the form from the current data, shows message and returns the
-// initialization command.
 func (f *formState[T]) Reset(message string, isError bool) tea.Cmd {
 	f.message = message
 	f.messageErr = isError
 	f.form = f.build(f.data)
-	f.initialized = true
 	return f.form.Init()
 }
 

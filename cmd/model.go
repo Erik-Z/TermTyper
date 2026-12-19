@@ -13,7 +13,7 @@ type model struct {
 	stateMachine    *StateMachine
 	styles          Styles
 	width, height   int
-	context         database.Context
+	stores          database.Stores
 	session         *Session
 	termProfile     termenv.Profile
 	foregroundColor termenv.Color

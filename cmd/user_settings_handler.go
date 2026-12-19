@@ -62,11 +62,7 @@ func (h *UserSettingsHandler) HandleInput(msg tea.Msg, context *StateContext) (S
 	}
 
 	if h.form.State == huh.StateCompleted {
-		_, err := context.model.context.UserRepository.Exec(
-			"UPDATE users SET display_name = ? WHERE id = ?",
-			h.formData.displayName, h.user.Id,
-		)
-		if err == nil {
+		if err := context.model.stores.Users.UpdateDisplayName(h.user.Id, h.formData.displayName); err == nil {
 			h.user.DisplayName = h.formData.displayName
 		}
 	}

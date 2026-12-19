@@ -40,7 +40,7 @@ func (h *PreAuthHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 				return newLoginHandler, tea.Batch(commands...)
 			case Register:
 				var commands []tea.Cmd
-				newRegisterHandler := NewRegisterHandler(&context.model.context, "", "", "", "", "")
+				newRegisterHandler := NewRegisterHandler("", "", "", "", "")
 				initCmd := newRegisterHandler.form.Init()
 				commands = append(commands, initCmd)
 				return newRegisterHandler, tea.Batch(commands...)
@@ -96,7 +96,7 @@ func (h *PreAuthHandler) ValidateTransition(to StateType, context *StateContext)
 	return false
 }
 
-func NewPreAuthHandler(context *database.Context) *PreAuthHandler {
+func NewPreAuthHandler() *PreAuthHandler {
 	return &PreAuthHandler{
 		BaseStateHandler: NewBaseStateHandler(StatePreAuth),
 		authMenu: []State{

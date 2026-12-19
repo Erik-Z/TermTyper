@@ -24,14 +24,10 @@ type InputResult struct {
 	WordDone bool // the input completed a word, or the whole text
 }
 
-// Engine owns the state of one typing test.
 type Engine struct {
 	target   []rune
 	input    []rune
 	mistakes map[int]bool
-	// rawInputCount and rawMistakesCnt are cumulative: they count every rune
-	// typed and every wrong rune, including ones later corrected, so accuracy
-	// does not improve by backspacing.
 	rawInputCount  int
 	rawMistakesCnt int
 	record         []KeyPress
@@ -39,7 +35,6 @@ type Engine struct {
 	zen            bool
 }
 
-// New returns an engine for typing target.
 func New(target []rune) *Engine {
 	return &Engine{
 		target:   append([]rune(nil), target...),
@@ -47,7 +42,6 @@ func New(target []rune) *Engine {
 	}
 }
 
-// NewZen returns an engine with no target, for zen mode.
 func NewZen() *Engine {
 	return &Engine{
 		mistakes: make(map[int]bool),
@@ -80,8 +74,6 @@ func (e *Engine) Apply(r rune, at time.Duration) InputResult {
 	return res
 }
 
-// Backspace deletes the last input rune. In a normal test it only works when
-// there is a mistake to correct; zen mode always allows it.
 func (e *Engine) Backspace(at time.Duration) {
 	if len(e.input) == 0 {
 		return

@@ -1,4 +1,4 @@
-﻿package database
+package database
 
 import (
 	"database/sql"
@@ -6,79 +6,76 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-migrate/migrate/v4"
+	"github.com/golang-migrate/migrate/v4/database/sqlite"
+	_ "github.com/golang-migrate/migrate/v4/source/file"
 	_ "modernc.org/sqlite"
 )
 
-func setupTestDB(t *testing.T) *sql.DB {
+// setupTestStore opens an in-memory sqlite database migrated with the real
+// migration files, so the test schema can never drift from production.
+func setupTestStore(t *testing.T) *SQLiteStore {
 	t.Helper()
+
 	db, err := sql.Open("sqlite", ":memory:?_foreign_keys=on")
 	if err != nil {
 		t.Fatalf("failed to open db: %v", err)
 	}
+	t.Cleanup(func() { db.Close() })
+	db.SetMaxOpenConns(1)
 
-	_, err = db.Exec(`CREATE TABLE users (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		email TEXT UNIQUE NOT NULL,
-		password TEXT NOT NULL,
-		salt TEXT NOT NULL,
-		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-	)`)
+	driver, err := sqlite.WithInstance(db, &sqlite.Config{
+		MigrationsTable: "schema_migrations",
+	})
 	if err != nil {
-		t.Fatalf("failed to create users table: %v", err)
+		t.Fatalf("failed to create migration driver: %v", err)
 	}
 
-	_, err = db.Exec(`CREATE TABLE test_history (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		user_id INTEGER NOT NULL,
-		test_type TEXT NOT NULL CHECK(test_type IN ('timer', 'words', 'zen')),
-		test_value INTEGER NOT NULL,
-		duration_seconds REAL NOT NULL,
-		wpm REAL NOT NULL,
-		words_typed INTEGER NOT NULL,
-		accuracy REAL NOT NULL,
-		isPunctuation BOOLEAN NOT NULL DEFAULT 0,
-		raw_chars INTEGER NOT NULL,
-		mistakes_count INTEGER NOT NULL,
-		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
-	)`)
+	m, err := migrate.NewWithDatabaseInstance("file://../database_migrations", "sqlite", driver)
 	if err != nil {
-		t.Fatalf("failed to create test_history table: %v", err)
+		t.Fatalf("failed to init migrations: %v", err)
+	}
+	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
+		t.Fatalf("failed to run migrations: %v", err)
 	}
 
-	return db
+	return NewSQLiteStore(db)
+}
+
+func createTestUser(t *testing.T, store *SQLiteStore, email string) *ApplicationUser {
+	t.Helper()
+
+	user, err := store.CreateUser(email, "password123", "Test User")
+	if err != nil {
+		t.Fatalf("CreateUser failed: %v", err)
+	}
+	return user
 }
 
 func TestSaveAndGetTestResult(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-
-	_, err := db.Exec("INSERT INTO users (email, password, salt) VALUES ('test@test.com', 'hash', 'salt')")
-	if err != nil {
-		t.Fatalf("failed to insert user: %v", err)
-	}
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "test@test.com")
 
 	record := &TestRecord{
-		UserID:        1,
+		UserID:        user.Id,
 		TestType:      "timer",
 		TestValue:     30,
 		Duration:      30.0,
 		WPM:           65.5,
 		WordsTyped:    327,
 		Accuracy:      96.5,
-		IsPunctuation:   false,
+		IsPunctuation: false,
 		RawChars:      1635,
 		MistakesCount: 12,
 	}
 
-	err = SaveTestResult(db, record)
-	if err != nil {
-		t.Fatalf("SaveTestResult failed: %v", err)
+	if err := store.SaveTestRecord(record); err != nil {
+		t.Fatalf("SaveTestRecord failed: %v", err)
 	}
 
-	records, err := GetTestHistory(db, 1, 10)
+	records, err := store.TestHistory(user.Id, 10)
 	if err != nil {
-		t.Fatalf("GetTestHistory failed: %v", err)
+		t.Fatalf("TestHistory failed: %v", err)
 	}
 
 	if len(records) != 1 {
@@ -98,36 +95,30 @@ func TestSaveAndGetTestResult(t *testing.T) {
 }
 
 func TestPruneOldRecords(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-
-	_, err := db.Exec("INSERT INTO users (email, password, salt) VALUES ('test@test.com', 'hash', 'salt')")
-	if err != nil {
-		t.Fatalf("failed to insert user: %v", err)
-	}
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "test@test.com")
 
 	for i := 0; i < 1005; i++ {
 		record := &TestRecord{
-			UserID:        1,
+			UserID:        user.Id,
 			TestType:      "timer",
 			TestValue:     30,
 			Duration:      30.0,
 			WPM:           float64(50 + i%20),
 			WordsTyped:    300,
 			Accuracy:      95.0,
-			IsPunctuation:   false,
+			IsPunctuation: false,
 			RawChars:      1500,
 			MistakesCount: 10,
 		}
-		err = SaveTestResult(db, record)
-		if err != nil {
-			t.Fatalf("SaveTestResult failed at iteration %d: %v", i, err)
+		if err := store.SaveTestRecord(record); err != nil {
+			t.Fatalf("SaveTestRecord failed at iteration %d: %v", i, err)
 		}
 	}
 
-	count, err := GetTestCount(db, 1)
+	count, err := store.TestCount(user.Id)
 	if err != nil {
-		t.Fatalf("GetTestCount failed: %v", err)
+		t.Fatalf("TestCount failed: %v", err)
 	}
 
 	if count != maxTestHistory {
@@ -136,33 +127,30 @@ func TestPruneOldRecords(t *testing.T) {
 }
 
 func TestGetTestHistoryLimit(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-
-	_, err := db.Exec("INSERT INTO users (email, password, salt) VALUES ('test@test.com', 'hash', 'salt')")
-	if err != nil {
-		t.Fatalf("failed to insert user: %v", err)
-	}
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "test@test.com")
 
 	for i := 0; i < 50; i++ {
 		record := &TestRecord{
-			UserID:        1,
+			UserID:        user.Id,
 			TestType:      "words",
 			TestValue:     45,
 			Duration:      45.0,
 			WPM:           70.0,
 			WordsTyped:    350,
 			Accuracy:      98.0,
-			IsPunctuation:   true,
+			IsPunctuation: true,
 			RawChars:      1800,
 			MistakesCount: 5,
 		}
-		_ = SaveTestResult(db, record)
+		if err := store.SaveTestRecord(record); err != nil {
+			t.Fatalf("SaveTestRecord failed: %v", err)
+		}
 	}
 
-	records, err := GetTestHistory(db, 1, 10)
+	records, err := store.TestHistory(user.Id, 10)
 	if err != nil {
-		t.Fatalf("GetTestHistory failed: %v", err)
+		t.Fatalf("TestHistory failed: %v", err)
 	}
 
 	if len(records) != 10 {
@@ -171,99 +159,90 @@ func TestGetTestHistoryLimit(t *testing.T) {
 }
 
 func TestPunctuationFlag(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-
-	_, err := db.Exec("INSERT INTO users (email, password, salt) VALUES ('test@test.com', 'hash', 'salt')")
-	if err != nil {
-		t.Fatalf("failed to insert user: %v", err)
-	}
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "test@test.com")
 
 	record := &TestRecord{
-		UserID:        1,
+		UserID:        user.Id,
 		TestType:      "zen",
 		TestValue:     0,
 		Duration:      120.0,
 		WPM:           80.0,
 		WordsTyped:    800,
 		Accuracy:      99.0,
-		IsPunctuation:   true,
+		IsPunctuation: true,
 		RawChars:      4000,
 		MistakesCount: 3,
 	}
 
-	err = SaveTestResult(db, record)
-	if err != nil {
-		t.Fatalf("SaveTestResult failed: %v", err)
+	if err := store.SaveTestRecord(record); err != nil {
+		t.Fatalf("SaveTestRecord failed: %v", err)
 	}
 
-	records, _ := GetTestHistory(db, 1, 1)
+	records, err := store.TestHistory(user.Id, 1)
+	if err != nil {
+		t.Fatalf("TestHistory failed: %v", err)
+	}
 	if !records[0].IsPunctuation {
 		t.Error("expected punctuation to be true")
 	}
 }
 
 func TestAccuracyRounding(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-
-	_, err := db.Exec("INSERT INTO users (email, password, salt) VALUES ('test@test.com', 'hash', 'salt')")
-	if err != nil {
-		t.Fatalf("failed to insert user: %v", err)
-	}
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "test@test.com")
 
 	record := &TestRecord{
-		UserID:        1,
+		UserID:        user.Id,
 		TestType:      "timer",
 		TestValue:     60,
 		Duration:      60.0,
 		WPM:           55.12345,
 		WordsTyped:    550,
 		Accuracy:      97.12345,
-		IsPunctuation:   false,
+		IsPunctuation: false,
 		RawChars:      2750,
 		MistakesCount: 15,
 	}
 
-	err = SaveTestResult(db, record)
-	if err != nil {
-		t.Fatalf("SaveTestResult failed: %v", err)
+	if err := store.SaveTestRecord(record); err != nil {
+		t.Fatalf("SaveTestRecord failed: %v", err)
 	}
 
-	records, _ := GetTestHistory(db, 1, 1)
+	records, err := store.TestHistory(user.Id, 1)
+	if err != nil {
+		t.Fatalf("TestHistory failed: %v", err)
+	}
 	if math.Abs(records[0].WPM-55.12345) > 0.0001 {
 		t.Errorf("expected wpm 55.12345, got %f", records[0].WPM)
 	}
 }
 
 func TestGetTestCount(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-
-	_, err := db.Exec("INSERT INTO users (email, password, salt) VALUES ('test@test.com', 'hash', 'salt')")
-	if err != nil {
-		t.Fatalf("failed to insert user: %v", err)
-	}
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "test@test.com")
 
 	for i := 0; i < 25; i++ {
 		record := &TestRecord{
-			UserID:        1,
+			UserID:        user.Id,
 			TestType:      "timer",
 			TestValue:     30,
 			Duration:      30.0,
 			WPM:           60.0,
 			WordsTyped:    300,
 			Accuracy:      95.0,
-			IsPunctuation:   false,
+			IsPunctuation: false,
 			RawChars:      1500,
 			MistakesCount: 10,
 		}
-		_ = SaveTestResult(db, record)
+		if err := store.SaveTestRecord(record); err != nil {
+			t.Fatalf("SaveTestRecord failed: %v", err)
+		}
 	}
 
-	count, err := GetTestCount(db, 1)
+	count, err := store.TestCount(user.Id)
 	if err != nil {
-		t.Fatalf("GetTestCount failed: %v", err)
+		t.Fatalf("TestCount failed: %v", err)
 	}
 
 	if count != 25 {
@@ -272,43 +251,49 @@ func TestGetTestCount(t *testing.T) {
 }
 
 func TestMultipleUsersTestHistory(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-
-	_, err := db.Exec("INSERT INTO users (email, password, salt) VALUES ('user1@test.com', 'hash', 'salt'), ('user2@test.com', 'hash', 'salt')")
-	if err != nil {
-		t.Fatalf("failed to insert users: %v", err)
-	}
+	store := setupTestStore(t)
+	user1 := createTestUser(t, store, "user1@test.com")
+	user2 := createTestUser(t, store, "user2@test.com")
 
 	for i := 0; i < 10; i++ {
-		_ = SaveTestResult(db, &TestRecord{
-			UserID:        1,
+		if err := store.SaveTestRecord(&TestRecord{
+			UserID:        user1.Id,
 			TestType:      "timer",
 			TestValue:     30,
 			Duration:      30.0,
 			WPM:           60.0,
 			WordsTyped:    300,
 			Accuracy:      95.0,
-			IsPunctuation:   false,
+			IsPunctuation: false,
 			RawChars:      1500,
 			MistakesCount: 10,
-		})
-		_ = SaveTestResult(db, &TestRecord{
-			UserID:        2,
+		}); err != nil {
+			t.Fatalf("SaveTestRecord failed: %v", err)
+		}
+		if err := store.SaveTestRecord(&TestRecord{
+			UserID:        user2.Id,
 			TestType:      "words",
 			TestValue:     50,
 			Duration:      50.0,
 			WPM:           70.0,
 			WordsTyped:    350,
 			Accuracy:      97.0,
-			IsPunctuation:   true,
+			IsPunctuation: true,
 			RawChars:      1800,
 			MistakesCount: 8,
-		})
+		}); err != nil {
+			t.Fatalf("SaveTestRecord failed: %v", err)
+		}
 	}
 
-	user1Records, _ := GetTestHistory(db, 1, 100)
-	user2Records, _ := GetTestHistory(db, 2, 100)
+	user1Records, err := store.TestHistory(user1.Id, 100)
+	if err != nil {
+		t.Fatalf("TestHistory failed: %v", err)
+	}
+	user2Records, err := store.TestHistory(user2.Id, 100)
+	if err != nil {
+		t.Fatalf("TestHistory failed: %v", err)
+	}
 
 	if len(user1Records) != 10 {
 		t.Errorf("expected 10 records for user1, got %d", len(user1Records))
@@ -319,32 +304,32 @@ func TestMultipleUsersTestHistory(t *testing.T) {
 }
 
 func TestTestHistoryOrdering(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-
-	_, err := db.Exec("INSERT INTO users (email, password, salt) VALUES ('test@test.com', 'hash', 'salt')")
-	if err != nil {
-		t.Fatalf("failed to insert user: %v", err)
-	}
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "test@test.com")
 
 	for i := 0; i < 5; i++ {
 		record := &TestRecord{
-			UserID:        1,
+			UserID:        user.Id,
 			TestType:      "timer",
 			TestValue:     30,
 			Duration:      30.0,
 			WPM:           float64(60 + i),
 			WordsTyped:    300,
 			Accuracy:      95.0,
-			IsPunctuation:   false,
+			IsPunctuation: false,
 			RawChars:      1500,
 			MistakesCount: 10,
 		}
-		_ = SaveTestResult(db, record)
+		if err := store.SaveTestRecord(record); err != nil {
+			t.Fatalf("SaveTestRecord failed: %v", err)
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	records, _ := GetTestHistory(db, 1, 10)
+	records, err := store.TestHistory(user.Id, 10)
+	if err != nil {
+		t.Fatalf("TestHistory failed: %v", err)
+	}
 	for i := 0; i < len(records)-1; i++ {
 		if records[i].CreatedAt.Before(records[i+1].CreatedAt) {
 			t.Error("records should be ordered by created_at DESC")

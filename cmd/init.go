@@ -40,7 +40,7 @@ func (m model) Init() tea.Cmd {
 }
 
 func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width, height int, sess *Session) model {
-	databaseContext := database.InitDB()
+	stores := database.InitDB()
 
 	themeName := "Magenta"
 	if sess.User != nil && sess.User.Config != nil && sess.User.Config.Theme != "" {
@@ -51,7 +51,7 @@ func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width
 	m := model{
 		width:           width,
 		height:          height,
-		context:         databaseContext,
+		stores:          stores,
 		session:         sess,
 		termProfile:     termProfile,
 		foregroundColor: foregroundColor,
@@ -61,7 +61,7 @@ func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width
 	// Initialize state machine with pre-authentication state
 	m.stateMachine = NewStateMachine(&m)
 	m.stateMachine.SetCurrentState(StatePreAuth)
-	m.stateMachine.handlers[StatePreAuth] = NewPreAuthHandler(&databaseContext)
+	m.stateMachine.handlers[StatePreAuth] = NewPreAuthHandler()
 
 	return m
 }

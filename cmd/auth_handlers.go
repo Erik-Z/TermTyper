@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"net/mail"
-	"termtyper/database"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -80,7 +79,7 @@ func (h *LoginHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHan
 	}
 
 	if h.form.State == huh.StateCompleted {
-		authUser, err := database.AuthenticateUser(context.model.context.UserRepository, h.formData.email, h.formData.password)
+		authUser, err := context.model.stores.Users.AuthenticateUser(h.formData.email, h.formData.password)
 		if err == nil && authUser != nil {
 			context.model.session.User = authUser
 			context.model.session.Authenticated = true
@@ -120,18 +119,12 @@ func (h *LoginHandler) ValidateTransition(to StateType, context *StateContext) b
 
 type RegisterHandler struct {
 	*BaseStateHandler
-	context      *database.Context
 	form         *huh.Form
 	formData     *RegisterFormData
 	errorMessage string
 }
 
-func NewRegisterHandler(context *database.Context,
-	errorMessage string,
-	email string,
-	password string,
-	confirmPassword string,
-	displayName string) *RegisterHandler {
+func NewRegisterHandler(errorMessage string, email string, password string, confirmPassword string, displayName string) *RegisterHandler {
 	data := &RegisterFormData{
 		email:           email,
 		password:        password,
@@ -144,11 +137,8 @@ func NewRegisterHandler(context *database.Context,
 				Title("Email").
 				Value(&data.email).
 				Validate(func(str string) error {
-					_, err := mail.ParseAddress(str)
-					if err != nil {
+					if _, err := mail.ParseAddress(str); err != nil {
 						return fmt.Errorf("invalid email address")
-					} else if database.CheckEmailExists(context.UserRepository, str) {
-						return fmt.Errorf("email already exists")
 					}
 					return nil
 				}),
@@ -183,7 +173,6 @@ func NewRegisterHandler(context *database.Context,
 
 	return &RegisterHandler{
 		BaseStateHandler: NewBaseStateHandler(StateRegister),
-		context:          context,
 		form:             form,
 		formData:         data,
 		errorMessage:     errorMessage,
@@ -200,34 +189,20 @@ func (h *RegisterHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 
 	if h.form.State == huh.StateCompleted {
 		if h.formData.password != h.formData.confirmPassword {
-			newHandler := NewRegisterHandler(
-				h.context,
-				"❌ Passwords must match",
-				h.formData.email,
-				h.formData.password,
-				h.formData.confirmPassword,
-				h.formData.displayName,
-			)
-			initCmd := newHandler.form.Init()
-			commands = append(commands, initCmd)
-
-			return newHandler, tea.Batch(commands...)
+			return h.recreate("❌ Passwords must match", commands)
 		}
 
-		newUser, err := database.CreateUser(context.model.context.UserRepository, h.formData.email, h.formData.password, h.formData.displayName)
+		exists, err := context.model.stores.Users.EmailExists(h.formData.email)
 		if err != nil {
-			newHandler := NewRegisterHandler(
-				h.context,
-				"❌ "+err.Error(),
-				h.formData.email,
-				h.formData.password,
-				h.formData.confirmPassword,
-				h.formData.displayName,
-			)
-			initCmd := newHandler.form.Init()
-			commands = append(commands, initCmd)
+			return h.recreate("❌ Could not check email: "+err.Error(), commands)
+		}
+		if exists {
+			return h.recreate("❌ Email already exists", commands)
+		}
 
-			return newHandler, tea.Batch(commands...)
+		newUser, err := context.model.stores.Users.CreateUser(h.formData.email, h.formData.password, h.formData.displayName)
+		if err != nil {
+			return h.recreate("❌ "+err.Error(), commands)
 		}
 		context.model.session.User = newUser
 		context.model.session.Authenticated = true
@@ -235,6 +210,18 @@ func (h *RegisterHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 		return mainMenuHandler, tea.Batch(commands...)
 	}
 	return h, tea.Batch(commands...)
+}
+
+func (h *RegisterHandler) recreate(errorMessage string, commands []tea.Cmd) (StateHandler, tea.Cmd) {
+	newHandler := NewRegisterHandler(
+		errorMessage,
+		h.formData.email,
+		h.formData.password,
+		h.formData.confirmPassword,
+		h.formData.displayName,
+	)
+	commands = append(commands, newHandler.form.Init())
+	return newHandler, tea.Batch(commands...)
 }
 
 func (h *RegisterHandler) Render(m *model) string {

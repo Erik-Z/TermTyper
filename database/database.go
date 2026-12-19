@@ -1,19 +1,22 @@
 package database
 
-import "database/sql"
-
-type Context struct {
-	UserRepository *sql.DB
+// Stores holds the store interfaces the app runs on.
+type Stores struct {
+	Users   UserStore
+	Config  ConfigStore
+	History HistoryStore
 }
 
-func InitDB() Context {
-	context := Context{}
-	var userRepositoryError error
-
-	context.UserRepository, userRepositoryError = initUserDB()
-	if userRepositoryError != nil {
-		panic(userRepositoryError)
+func InitDB() Stores {
+	db, err := initUserDB()
+	if err != nil {
+		panic(err)
 	}
 
-	return context
+	store := NewSQLiteStore(db)
+	return Stores{
+		Users:   store,
+		Config:  store,
+		History: store,
+	}
 }

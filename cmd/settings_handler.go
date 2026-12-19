@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"log"
 	"termtyper/database"
 
 	tea "charm.land/bubbletea/v2"
@@ -239,10 +240,7 @@ func (t *TimerSettings) SaveSettings(context *StateContext) {
 	newUserConfig := context.model.session.User.Config
 	newUserConfig.Time = t.timerSelection[t.timerCursor]
 
-	database.UpdateUserConfigStandalone(
-		context.model.context.UserRepository,
-		context.model.session.User.Id,
-		UserConfigToMap(newUserConfig))
+	saveUserConfig(context)
 }
 
 func (w *WordsSettings) MoveLeft() {
@@ -268,10 +266,7 @@ func (w *WordsSettings) SaveSettings(context *StateContext) {
 	newUserConfig := context.model.session.User.Config
 	newUserConfig.Words = w.wordsSelection[w.wordsCursor]
 
-	database.UpdateUserConfigStandalone(
-		context.model.context.UserRepository,
-		context.model.session.User.Id,
-		UserConfigToMap(newUserConfig))
+	saveUserConfig(context)
 }
 
 func (p *PunctuationSettings) render(styles Styles) string {
@@ -299,10 +294,7 @@ func (p *PunctuationSettings) SaveSettings(context *StateContext) {
 	newUserConfig := context.model.session.User.Config
 	newUserConfig.Punctuation = p.enabled
 
-	database.UpdateUserConfigStandalone(
-		context.model.context.UserRepository,
-		context.model.session.User.Id,
-		UserConfigToMap(newUserConfig))
+	saveUserConfig(context)
 }
 
 func (t *ThemeSettings) render(styles Styles) string {
@@ -338,10 +330,7 @@ func (t *ThemeSettings) SaveSettings(context *StateContext) {
 	newUserConfig := context.model.session.User.Config
 	newUserConfig.Theme = AvailableThemes[t.themeIndex].Name
 
-	database.UpdateUserConfigStandalone(
-		context.model.context.UserRepository,
-		context.model.session.User.Id,
-		UserConfigToMap(newUserConfig))
+	saveUserConfig(context)
 }
 
 func formatSettingsDuration(seconds int) string {
@@ -410,5 +399,14 @@ func (h *UnsavedPromptHandler) Render(m *model) string {
 func (h *SettingsHandler) SaveAllSettings(context *StateContext) {
 	for _, setting := range h.settingSelections {
 		setting.SaveSettings(context)
+	}
+}
+
+// saveUserConfig writes the session's config through the store. The settings
+// screens have no error surface yet, so a failure is logged and the in-memory
+// config keeps its value.
+func saveUserConfig(context *StateContext) {
+	if err := context.model.stores.Config.UpdateConfig(context.model.session.User.Id, *context.model.session.User.Config); err != nil {
+		log.Printf("failed to save settings: %v", err)
 	}
 }

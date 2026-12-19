@@ -92,7 +92,7 @@ func (h *MainMenuHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 			}
 
 		case "ctrl+q":
-			return NewPreAuthHandler(&context.model.context), nil
+			return NewPreAuthHandler(), nil
 		}
 	}
 	return h, nil

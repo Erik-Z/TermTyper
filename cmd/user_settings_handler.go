@@ -13,11 +13,8 @@ import (
 
 type UserSettingsHandler struct {
 	*BaseStateHandler
-	form           *huh.Form
-	formData       *UserSettingsFormData
-	user           *database.ApplicationUser
-	message        string
-	messageIsError bool
+	form *formState[UserSettingsFormData]
+	user *database.ApplicationUser
 }
 
 type UserSettingsFormData struct {
@@ -29,70 +26,56 @@ func NewUserSettingsHandler(user *database.ApplicationUser) *UserSettingsHandler
 		displayName: user.DisplayName,
 	}
 
-	form := huh.NewForm(
-		huh.NewGroup(
-			huh.NewInput().
-				Title("Display Name (max 20 chars)").
-				Value(&data.displayName).
-				Validate(func(str string) error {
-					if len(str) > 20 {
-						return fmt.Errorf("display name must be 20 characters or less")
-					}
-					if containsProfanity(str) {
-						return fmt.Errorf("display name contains inappropriate language")
-					}
-					return nil
-				}),
-		),
-	)
-
-	return &UserSettingsHandler{
+	handler := &UserSettingsHandler{
 		BaseStateHandler: NewBaseStateHandler(StateUserSettings),
-		form:             form,
-		formData:         data,
 		user:             user,
 	}
+	handler.form = newFormState(data, func(d *UserSettingsFormData) *huh.Form {
+		return huh.NewForm(
+			huh.NewGroup(
+				huh.NewInput().
+					Title("Display Name (max 20 chars)").
+					Value(&d.displayName).
+					Validate(func(str string) error {
+						if len(str) > 20 {
+							return fmt.Errorf("display name must be 20 characters or less")
+						}
+						if containsProfanity(str) {
+							return fmt.Errorf("display name contains inappropriate language")
+						}
+						return nil
+					}),
+			),
+		)
+	})
+
+	return handler
 }
 
 func (h *UserSettingsHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
-	var commands []tea.Cmd
-
-	updatedForm, formCmd := h.form.Update(msg)
-	if f, ok := updatedForm.(*huh.Form); ok {
-		h.form = f
-		commands = append(commands, formCmd)
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "esc" {
+		return NewMainMenuHandler(h.user, context.model), nil
 	}
 
-	if h.form.State == huh.StateCompleted {
-		message := ""
-		isError := false
-		if h.user.Id <= 0 {
-			message = "❌ Sign in to change your display name"
-			isError = true
-		} else if err := context.model.stores.Users.UpdateDisplayName(h.user.Id, h.formData.displayName); err != nil {
-			message = "❌ Could not save display name: " + err.Error()
-			isError = true
-		} else {
-			h.user.DisplayName = h.formData.displayName
-			message = "✓ Display name saved"
-		}
-
-		newHandler := NewUserSettingsHandler(h.user)
-		newHandler.message = message
-		newHandler.messageIsError = isError
-		commands = append(commands, newHandler.form.Init())
-		return newHandler, tea.Batch(commands...)
+	done, cmd := h.form.Update(msg)
+	if !done {
+		return h, cmd
 	}
 
-	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		switch msg.String() {
-		case "esc":
-			return NewMainMenuHandler(h.user, context.model), nil
-		}
+	values := h.form.Values()
+	message := "✓ Display name saved"
+	isError := false
+	if h.user.Id <= 0 {
+		message = "❌ Sign in to change your display name"
+		isError = true
+	} else if err := context.model.stores.Users.UpdateDisplayName(h.user.Id, values.displayName); err != nil {
+		message = "❌ Could not save display name: " + err.Error()
+		isError = true
+	} else {
+		h.user.DisplayName = values.displayName
 	}
 
-	return h, tea.Batch(commands...)
+	return h, tea.Batch(cmd, h.form.Reset(message, isError))
 }
 
 func (h *UserSettingsHandler) Render(m *model) string {
@@ -104,12 +87,12 @@ func (h *UserSettingsHandler) Render(m *model) string {
 	helpText := lipgloss.NewStyle().Faint(true).Render("enter: edit/save • esc: back")
 
 	content := []string{title}
-	if h.message != "" {
+	if message, isError := h.form.Message(); message != "" {
 		messageStyle := m.styles.correct
-		if h.messageIsError {
+		if isError {
 			messageStyle = m.styles.mistake
 		}
-		content = append(content, style(h.message, messageStyle), "")
+		content = append(content, style(message, messageStyle), "")
 	}
 	content = append(content, h.form.View(), "", helpText)
 

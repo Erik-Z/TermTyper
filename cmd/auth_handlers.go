@@ -41,67 +41,58 @@ type ResetPassword struct {
 
 type LoginHandler struct {
 	*BaseStateHandler
-	form         *huh.Form
-	formData     *LoginFormData
-	errorMessage string
+	form *formState[LoginFormData]
 }
 
 func NewLoginHandler(errorMessage string) *LoginHandler {
 	data := &LoginFormData{}
 
-	form := huh.NewForm(
-		huh.NewGroup(
-			huh.NewInput().
-				Title("Email").
-				Value(&data.email),
-			huh.NewInput().
-				Title("password").
-				Value(&data.password).
-				EchoMode(huh.EchoModePassword),
-		),
-	)
-
-	return &LoginHandler{
+	handler := &LoginHandler{
 		BaseStateHandler: NewBaseStateHandler(StateLogin),
-		form:             form,
-		formData:         data,
-		errorMessage:     errorMessage,
 	}
+	handler.form = newFormState(data, func(d *LoginFormData) *huh.Form {
+		return huh.NewForm(
+			huh.NewGroup(
+				huh.NewInput().
+					Title("Email").
+					Value(&d.email),
+				huh.NewInput().
+					Title("password").
+					Value(&d.password).
+					EchoMode(huh.EchoModePassword),
+			),
+		)
+	})
+	handler.form.message = errorMessage
+
+	return handler
 }
 
 func (h *LoginHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
-	var commands []tea.Cmd
-
 	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "esc" {
 		return NewPreAuthHandler(), nil
 	}
 
-	updatedForm, formCmd := h.form.Update(msg)
-	if f, ok := updatedForm.(*huh.Form); ok {
-		h.form = f
-		commands = append(commands, formCmd)
+	done, cmd := h.form.Update(msg)
+	if !done {
+		return h, cmd
 	}
 
-	if h.form.State == huh.StateCompleted {
-		authUser, err := context.model.stores.Users.AuthenticateUser(h.formData.email, h.formData.password)
-		if err == nil && authUser != nil {
-			context.model.session.User = authUser
-			context.model.session.Authenticated = true
-			newState := NewMainMenuHandler(authUser, context.model)
-			return newState, tea.Batch(commands...)
-		} else {
-			newLoginHandler := NewLoginHandler("❌ " + err.Error())
-			newLoginHandler.formData.email = h.formData.email
-			commands = append(commands, newLoginHandler.form.Init())
-			return newLoginHandler, tea.Batch(commands...)
-		}
+	values := h.form.Values()
+	authUser, err := context.model.stores.Users.AuthenticateUser(values.email, values.password)
+	if err != nil {
+		return h, tea.Batch(cmd, h.form.Reset("❌ "+err.Error(), true))
 	}
-	return h, tea.Batch(commands...)
+
+	context.model.session.User = authUser
+	context.model.session.Authenticated = true
+	return NewMainMenuHandler(authUser, context.model), cmd
 }
 
 func (h *LoginHandler) Render(m *model) string {
 	termWidth, termHeight := m.width-2, m.height-2
-	login := style("Login"+" "+h.errorMessage, m.styles.themeFunc)
+	message, _ := h.form.Message()
+	login := style("Login"+" "+message, m.styles.themeFunc)
 	login = lipgloss.NewStyle().PaddingBottom(1).Render(login)
 
 	joined := lipgloss.JoinVertical(lipgloss.Left, []string{login, h.form.View()}...)
@@ -113,9 +104,7 @@ func (h *LoginHandler) Render(m *model) string {
 
 type RegisterHandler struct {
 	*BaseStateHandler
-	form         *huh.Form
-	formData     *RegisterFormData
-	errorMessage string
+	form *formState[RegisterFormData]
 }
 
 func NewRegisterHandler(errorMessage string, email string, password string, confirmPassword string, displayName string) *RegisterHandler {
@@ -125,11 +114,22 @@ func NewRegisterHandler(errorMessage string, email string, password string, conf
 		confirmPassword: confirmPassword,
 		displayName:     displayName,
 	}
-	form := huh.NewForm(
+
+	handler := &RegisterHandler{
+		BaseStateHandler: NewBaseStateHandler(StateRegister),
+	}
+	handler.form = newFormState(data, buildRegisterForm)
+	handler.form.message = errorMessage
+
+	return handler
+}
+
+func buildRegisterForm(d *RegisterFormData) *huh.Form {
+	return huh.NewForm(
 		huh.NewGroup(
 			huh.NewInput().
 				Title("Email").
-				Value(&data.email).
+				Value(&d.email).
 				Validate(func(str string) error {
 					if _, err := mail.ParseAddress(str); err != nil {
 						return fmt.Errorf("invalid email address")
@@ -138,7 +138,7 @@ func NewRegisterHandler(errorMessage string, email string, password string, conf
 				}),
 			huh.NewInput().
 				Title("Display Name (max 20 chars)").
-				Value(&data.displayName).
+				Value(&d.displayName).
 				Validate(func(str string) error {
 					if len(str) > 20 {
 						return fmt.Errorf("display name must be 20 characters or less")
@@ -150,7 +150,7 @@ func NewRegisterHandler(errorMessage string, email string, password string, conf
 				}),
 			huh.NewInput().
 				Title("Password").
-				Value(&data.password).
+				Value(&d.password).
 				EchoMode(huh.EchoModePassword).
 				Validate(func(str string) error {
 					if len(str) < 8 {
@@ -160,72 +160,49 @@ func NewRegisterHandler(errorMessage string, email string, password string, conf
 				}),
 			huh.NewInput().
 				Title("Confirm Password").
-				Value(&data.confirmPassword).
+				Value(&d.confirmPassword).
 				EchoMode(huh.EchoModePassword),
 		),
 	)
-
-	return &RegisterHandler{
-		BaseStateHandler: NewBaseStateHandler(StateRegister),
-		form:             form,
-		formData:         data,
-		errorMessage:     errorMessage,
-	}
 }
 
 func (h *RegisterHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
-	var commands []tea.Cmd
-
 	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "esc" {
 		return NewPreAuthHandler(), nil
 	}
 
-	updatedForm, formCmd := h.form.Update(msg)
-	if f, ok := updatedForm.(*huh.Form); ok {
-		h.form = f
-		commands = append(commands, formCmd)
+	done, cmd := h.form.Update(msg)
+	if !done {
+		return h, cmd
 	}
 
-	if h.form.State == huh.StateCompleted {
-		if h.formData.password != h.formData.confirmPassword {
-			return h.recreate("❌ Passwords must match", commands)
-		}
-
-		exists, err := context.model.stores.Users.EmailExists(h.formData.email)
-		if err != nil {
-			return h.recreate("❌ Could not check email: "+err.Error(), commands)
-		}
-		if exists {
-			return h.recreate("❌ Email already exists", commands)
-		}
-
-		newUser, err := context.model.stores.Users.CreateUser(h.formData.email, h.formData.password, h.formData.displayName)
-		if err != nil {
-			return h.recreate("❌ "+err.Error(), commands)
-		}
-		context.model.session.User = newUser
-		context.model.session.Authenticated = true
-		mainMenuHandler := NewMainMenuHandler(newUser, context.model)
-		return mainMenuHandler, tea.Batch(commands...)
+	values := h.form.Values()
+	if values.password != values.confirmPassword {
+		return h, tea.Batch(cmd, h.form.Reset("❌ Passwords must match", true))
 	}
-	return h, tea.Batch(commands...)
-}
 
-func (h *RegisterHandler) recreate(errorMessage string, commands []tea.Cmd) (StateHandler, tea.Cmd) {
-	newHandler := NewRegisterHandler(
-		errorMessage,
-		h.formData.email,
-		h.formData.password,
-		h.formData.confirmPassword,
-		h.formData.displayName,
-	)
-	commands = append(commands, newHandler.form.Init())
-	return newHandler, tea.Batch(commands...)
+	exists, err := context.model.stores.Users.EmailExists(values.email)
+	if err != nil {
+		return h, tea.Batch(cmd, h.form.Reset("❌ Could not check email: "+err.Error(), true))
+	}
+	if exists {
+		return h, tea.Batch(cmd, h.form.Reset("❌ Email already exists", true))
+	}
+
+	newUser, err := context.model.stores.Users.CreateUser(values.email, values.password, values.displayName)
+	if err != nil {
+		return h, tea.Batch(cmd, h.form.Reset("❌ "+err.Error(), true))
+	}
+
+	context.model.session.User = newUser
+	context.model.session.Authenticated = true
+	return NewMainMenuHandler(newUser, context.model), cmd
 }
 
 func (h *RegisterHandler) Render(m *model) string {
 	termWidth, termHeight := m.width-2, m.height-2
-	register := style("Register"+" "+h.errorMessage, m.styles.themeFunc)
+	message, _ := h.form.Message()
+	register := style("Register"+" "+message, m.styles.themeFunc)
 	register = lipgloss.NewStyle().PaddingBottom(1).Render(register)
 
 	joined := lipgloss.JoinVertical(lipgloss.Center, []string{register, h.form.View()}...)

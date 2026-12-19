@@ -63,9 +63,7 @@ func (h *MainMenuHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 			case "Config":
 				return NewSettingsHandler(context.model.session.User), nil
 			case "User Settings":
-				userSettingsHandler := NewUserSettingsHandler(context.model.session.User)
-				userSettingsHandler.form.Init()
-				return userSettingsHandler, nil
+				return NewUserSettingsHandler(context.model.session.User), nil
 			}
 		case "up", "k":
 			if h.cursor == 0 {

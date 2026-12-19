@@ -26,17 +26,9 @@ func (h *PreAuthHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 			}
 			switch h.authMenu[newCursor].(type) {
 			case Login:
-				var commands []tea.Cmd
-				newLoginHandler := NewLoginHandler("")
-				initCmd := newLoginHandler.form.Init()
-				commands = append(commands, initCmd)
-				return newLoginHandler, tea.Batch(commands...)
+				return NewLoginHandler(""), nil
 			case Register:
-				var commands []tea.Cmd
-				newRegisterHandler := NewRegisterHandler("", "", "", "", "")
-				initCmd := newRegisterHandler.form.Init()
-				commands = append(commands, initCmd)
-				return newRegisterHandler, tea.Batch(commands...)
+				return NewRegisterHandler("", "", "", "", ""), nil
 			}
 		case "up", "k":
 			if h.cursor == 0 {

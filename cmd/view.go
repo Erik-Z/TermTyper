@@ -32,7 +32,7 @@ func (m model) View() tea.View {
 	reactiveLimit := (termWidth * 6) / 10
 	lineLenLimit = int(math.Min(float64(maxLineLen), math.Max(float64(minLineLen), float64(reactiveLimit))))
 
-	v := tea.NewView(m.stateMachine.Render())
+	v := tea.NewView(m.stateMachine.Render(&m))
 	v.AltScreen = true
 	return v
 }

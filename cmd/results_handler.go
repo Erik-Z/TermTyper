@@ -94,13 +94,3 @@ func (h *ResultsHandler) Render(m *model) string {
 
 	return s
 }
-
-func (h *ResultsHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[StateResults]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
-}

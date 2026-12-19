@@ -59,9 +59,7 @@ func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width
 	}
 
 	// Initialize state machine with pre-authentication state
-	m.stateMachine = NewStateMachine(&m)
-	m.stateMachine.SetCurrentState(StatePreAuth)
-	m.stateMachine.handlers[StatePreAuth] = NewPreAuthHandler()
+	m.stateMachine = NewStateMachine()
 
 	return m
 }

@@ -11,13 +11,10 @@ type StateHandler interface {
 	Render(m *model) string
 
 	GetStateType() StateType
-
-	ValidateTransition(to StateType, context *StateContext) bool
 }
 
 type StateContext struct {
-	model         *model
-	transitionMap map[StateType][]StateType
+	model *model
 }
 
 type BaseStateHandler struct {
@@ -26,16 +23,6 @@ type BaseStateHandler struct {
 
 func (h *BaseStateHandler) GetStateType() StateType {
 	return h.stateType
-}
-
-func (h *BaseStateHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[h.stateType]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
 }
 
 func (h *BaseStateHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {

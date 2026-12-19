@@ -111,16 +111,6 @@ func (h *LoginHandler) Render(m *model) string {
 	return centeredText
 }
 
-func (h *LoginHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[StateLogin]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
-}
-
 type RegisterHandler struct {
 	*BaseStateHandler
 	form         *huh.Form
@@ -243,14 +233,4 @@ func (h *RegisterHandler) Render(m *model) string {
 	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, s)
 
 	return centeredText
-}
-
-func (h *RegisterHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[StateRegister]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
 }

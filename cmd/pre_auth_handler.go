@@ -79,16 +79,6 @@ func (h *PreAuthHandler) Render(m *model) string {
 	return centeredText
 }
 
-func (h *PreAuthHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[StatePreAuth]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
-}
-
 func NewPreAuthHandler() *PreAuthHandler {
 	return &PreAuthHandler{
 		BaseStateHandler: NewBaseStateHandler(StatePreAuth),

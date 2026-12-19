@@ -88,13 +88,9 @@ func (h *SettingsHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 		switch msg.String() {
 		case "esc":
 			if h.HasUnsavedChanges(context.model.session.User.Config) {
-				if h.ValidateTransition(StateSettingsUnsavedPrompt, context) {
-					return NewUnsavedPromptHandler(h, context.model.session.User, context.model), nil
-				}
+				return NewUnsavedPromptHandler(h, context.model.session.User, context.model), nil
 			}
-			if h.ValidateTransition(StateMainMenu, context) {
-				return NewMainMenuHandler(context.model.session.User, context.model), nil
-			}
+			return NewMainMenuHandler(context.model.session.User, context.model), nil
 
 		case "enter":
 			h.commit(context, h.settingSelections[h.settingsCursor])

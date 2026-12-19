@@ -44,9 +44,7 @@ func (h *ZenModeHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc":
-			if h.ValidateTransition(StateMainMenu, context) {
-				return NewMainMenuHandler(context.model.session.User, context.model), nil
-			}
+			return NewMainMenuHandler(context.model.session.User, context.model), nil
 		case "ctrl+r":
 			return NewZenModeHandler(h.mainMenu), nil
 		case "backspace", "ctrl+backspace", "ctrl+t":
@@ -85,14 +83,4 @@ func (h *ZenModeHandler) Render(m *model) string {
 	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center+lipgloss.Position(termHeight/2), s)
 
 	return centeredText
-}
-
-func (h *ZenModeHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[StateZenMode]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
 }

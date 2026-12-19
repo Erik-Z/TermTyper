@@ -170,13 +170,3 @@ func (h *ReplayHandler) Render(m *model) string {
 
 	return s
 }
-
-func (h *ReplayHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[StateReplay]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
-}

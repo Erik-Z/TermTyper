@@ -22,21 +22,14 @@ const (
 	StateReplay
 )
 
-type StateTransition struct {
-	From StateType
-	To   StateType
-}
-
 type StateMachine struct {
 	currentState StateType
-	model        *model
 	transitions  map[StateType][]StateType
 	handlers     map[StateType]StateHandler
 }
 
-func NewStateMachine(m *model) *StateMachine {
+func NewStateMachine() *StateMachine {
 	sm := &StateMachine{
-		model: m,
 		transitions: map[StateType][]StateType{
 			StatePreAuth: {
 				StateLogin,
@@ -88,12 +81,14 @@ func NewStateMachine(m *model) *StateMachine {
 			},
 			StateReplay: {
 				StateMainMenu,
+				StateTimerTest,
+				StateWordCountTest,
 			},
 		},
 		handlers: make(map[StateType]StateHandler),
 	}
 
-	sm.handlers[StatePreAuth] = &PreAuthHandler{}
+	sm.handlers[StatePreAuth] = NewPreAuthHandler()
 	sm.handlers[StateLogin] = &LoginHandler{}
 	sm.handlers[StateRegister] = &RegisterHandler{}
 	sm.handlers[StateMainMenu] = &MainMenuHandler{}
@@ -109,9 +104,13 @@ func NewStateMachine(m *model) *StateMachine {
 	return sm
 }
 
-func (sm *StateMachine) Transition(to StateType) bool {
-	validTransitions := sm.transitions[sm.currentState]
-	for _, validState := range validTransitions {
+// transition moves to state to when the map allows it. Returning a handler for
+// the current state is always allowed: handlers redraw themselves and restart.
+func (sm *StateMachine) transition(to StateType) bool {
+	if to == sm.currentState {
+		return true
+	}
+	for _, validState := range sm.transitions[sm.currentState] {
 		if validState == to {
 			sm.currentState = to
 			return true
@@ -120,36 +119,34 @@ func (sm *StateMachine) Transition(to StateType) bool {
 	return false
 }
 
-func (sm *StateMachine) HandleInput(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (sm *StateMachine) HandleInput(msg tea.Msg, m *model) tea.Cmd {
 	handler := sm.handlers[sm.currentState]
 	if handler == nil {
-		return sm.model, nil
+		return nil
 	}
 
 	newHandler, cmd := handler.HandleInput(msg, &StateContext{
-		model:         sm.model,
-		transitionMap: sm.transitions,
+		model: m,
 	})
 
 	if newHandler != nil {
-		sm.handlers[sm.currentState] = newHandler
+		next := newHandler.GetStateType()
+		if sm.transition(next) {
+			sm.handlers[next] = newHandler
+		}
 	}
 
-	return sm.model, cmd
+	return cmd
 }
 
-func (sm *StateMachine) Render() string {
+func (sm *StateMachine) Render(m *model) string {
 	handler := sm.handlers[sm.currentState]
 	if handler == nil {
 		return ""
 	}
-	return handler.Render(sm.model)
+	return handler.Render(m)
 }
 
 func (sm *StateMachine) GetCurrentState() StateType {
 	return sm.currentState
-}
-
-func (sm *StateMachine) SetCurrentState(state StateType) {
-	sm.currentState = state
 }

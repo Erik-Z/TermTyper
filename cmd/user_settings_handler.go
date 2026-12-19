@@ -120,16 +120,6 @@ func (h *UserSettingsHandler) Render(m *model) string {
 	return centeredText
 }
 
-func (h *UserSettingsHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[h.GetStateType()]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
-}
-
 // Basic profanity filter - common bad words
 var profanityList = []string{
 	"fuck", "shit", "ass", "bitch", "damn", "hell", "crap", "piss",

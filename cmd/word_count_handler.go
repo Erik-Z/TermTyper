@@ -49,9 +49,7 @@ func (h *WordCountTestHandler) HandleInput(msg tea.Msg, context *StateContext) (
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc":
-			if h.ValidateTransition(StateMainMenu, context) {
-				return NewMainMenuHandler(context.model.session.User, context.model), nil
-			}
+			return NewMainMenuHandler(context.model.session.User, context.model), nil
 		case "ctrl+r":
 			return NewWordCountTestHandler(h.mainMenu), nil
 		case "backspace", "ctrl+backspace", "ctrl+t":
@@ -97,16 +95,6 @@ func (h *WordCountTestHandler) Render(m *model) string {
 	s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("ctrl+r to restart, esc to menu", m.styles.toEnter))
 
 	return s
-}
-
-func (h *WordCountTestHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[StateWordCountTest]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
 }
 
 func (h *WordCountTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {

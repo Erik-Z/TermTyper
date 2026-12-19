@@ -12,11 +12,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		if msg.Width == 0 && msg.Height == 0 {
 			return m, nil
-		} else {
-			m.stateMachine.model.width = msg.Width
-			m.stateMachine.model.height = msg.Height
-			return m, nil
 		}
+		m.width = msg.Width
+		m.height = msg.Height
+		return m, nil
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
@@ -24,5 +23,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	return m.stateMachine.HandleInput(msg)
+	cmd := m.stateMachine.HandleInput(msg, &m)
+	return m, cmd
 }

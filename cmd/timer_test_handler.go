@@ -52,9 +52,7 @@ func (h *TimerTestHandler) HandleInput(msg tea.Msg, context *StateContext) (Stat
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc":
-			if h.ValidateTransition(StateMainMenu, context) {
-				return NewMainMenuHandler(context.model.session.User, context.model), nil
-			}
+			return NewMainMenuHandler(context.model.session.User, context.model), nil
 
 		case "ctrl+r":
 			return NewTimerTestHandler(h.mainMenu), nil
@@ -102,16 +100,6 @@ func (h *TimerTestHandler) Render(m *model) string {
 	}
 
 	return s + "\n"
-}
-
-func (h *TimerTestHandler) ValidateTransition(to StateType, context *StateContext) bool {
-	validTransitions := context.transitionMap[StateTimerTest]
-	for _, validState := range validTransitions {
-		if validState == to {
-			return true
-		}
-	}
-	return false
 }
 
 func (h *TimerTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {

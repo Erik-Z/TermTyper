@@ -55,27 +55,17 @@ func (h *MainMenuHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 		case "enter":
 			switch h.MainMenuSelection[h.cursor] {
 			case "Timer":
-				if h.ValidateTransition(StateTimerTest, context) {
-					return NewTimerTestHandler(*h), nil
-				}
+				return NewTimerTestHandler(*h), nil
 			case "Zen":
-				if h.ValidateTransition(StateZenMode, context) {
-					return NewZenModeHandler(*h), nil
-				}
+				return NewZenModeHandler(*h), nil
 			case "Word Count":
-				if h.ValidateTransition(StateWordCountTest, context) {
-					return NewWordCountTestHandler(*h), nil
-				}
+				return NewWordCountTestHandler(*h), nil
 			case "Config":
-				if h.ValidateTransition(StateSettings, context) {
-					return NewSettingsHandler(context.model.session.User), nil
-				}
+				return NewSettingsHandler(context.model.session.User), nil
 			case "User Settings":
-				if h.ValidateTransition(StateUserSettings, context) {
-					userSettingsHandler := NewUserSettingsHandler(context.model.session.User)
-					userSettingsHandler.form.Init()
-					return userSettingsHandler, nil
-				}
+				userSettingsHandler := NewUserSettingsHandler(context.model.session.User)
+				userSettingsHandler.form.Init()
+				return userSettingsHandler, nil
 			}
 		case "up", "k":
 			if h.cursor == 0 {

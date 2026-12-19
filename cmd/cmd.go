@@ -45,6 +45,17 @@ type Session struct {
 	LastActivity  time.Time
 }
 
+// newGuestUser returns a guest identity with its own config, so a guest's
+// settings never mutate the shared default.
+func newGuestUser() *database.ApplicationUser {
+	config := database.DefaultConfig
+	return &database.ApplicationUser{
+		Id:       -1,
+		Username: "Guest",
+		Config:   &config,
+	}
+}
+
 var (
 	Version       = "dev"
 	sshServerFlag bool
@@ -66,11 +77,7 @@ var (
 					termWidth, termHeight,
 					&Session{
 						LastActivity: time.Now(),
-						User: &database.ApplicationUser{
-							Id:       -1,
-							Username: "Guest",
-							Config:   &database.DefaultConfig,
-						},
+						User:         newGuestUser(),
 					},
 				),
 			)
@@ -174,11 +181,7 @@ func teaHandler(s ssh.Session) (tea.Model, []tea.ProgramOption) {
 	sess := &Session{
 		RemoteAddr:   s.RemoteAddr().String(),
 		LastActivity: time.Now(),
-		User: &database.ApplicationUser{
-			Id:       -1,
-			Username: "Guest",
-			Config:   &database.DefaultConfig,
-		},
+		User:         newGuestUser(),
 	}
 
 	m := initModel(

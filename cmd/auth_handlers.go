@@ -72,6 +72,10 @@ func NewLoginHandler(errorMessage string) *LoginHandler {
 func (h *LoginHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
 	var commands []tea.Cmd
 
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "esc" {
+		return NewPreAuthHandler(), nil
+	}
+
 	updatedForm, formCmd := h.form.Update(msg)
 	if f, ok := updatedForm.(*huh.Form); ok {
 		h.form = f
@@ -181,6 +185,11 @@ func NewRegisterHandler(errorMessage string, email string, password string, conf
 
 func (h *RegisterHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
 	var commands []tea.Cmd
+
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "esc" {
+		return NewPreAuthHandler(), nil
+	}
+
 	updatedForm, formCmd := h.form.Update(msg)
 	if f, ok := updatedForm.(*huh.Form); ok {
 		h.form = f

@@ -13,9 +13,11 @@ import (
 
 type UserSettingsHandler struct {
 	*BaseStateHandler
-	form     *huh.Form
-	formData *UserSettingsFormData
-	user     *database.ApplicationUser
+	form           *huh.Form
+	formData       *UserSettingsFormData
+	user           *database.ApplicationUser
+	message        string
+	messageIsError bool
 }
 
 type UserSettingsFormData struct {
@@ -62,15 +64,30 @@ func (h *UserSettingsHandler) HandleInput(msg tea.Msg, context *StateContext) (S
 	}
 
 	if h.form.State == huh.StateCompleted {
-		if err := context.model.stores.Users.UpdateDisplayName(h.user.Id, h.formData.displayName); err == nil {
+		message := ""
+		isError := false
+		if h.user.Id <= 0 {
+			message = "❌ Sign in to change your display name"
+			isError = true
+		} else if err := context.model.stores.Users.UpdateDisplayName(h.user.Id, h.formData.displayName); err != nil {
+			message = "❌ Could not save display name: " + err.Error()
+			isError = true
+		} else {
 			h.user.DisplayName = h.formData.displayName
+			message = "✓ Display name saved"
 		}
+
+		newHandler := NewUserSettingsHandler(h.user)
+		newHandler.message = message
+		newHandler.messageIsError = isError
+		commands = append(commands, newHandler.form.Init())
+		return newHandler, tea.Batch(commands...)
 	}
 
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
-		case "esc", "ctrl+q":
+		case "esc":
 			return NewMainMenuHandler(h.user, context.model), nil
 		}
 	}
@@ -84,9 +101,19 @@ func (h *UserSettingsHandler) Render(m *model) string {
 	title := style("User Settings", m.styles.themeFunc)
 	title = lipgloss.NewStyle().PaddingBottom(1).Render(title)
 
-	helpText := lipgloss.NewStyle().Faint(true).Render("enter: edit/save • esc/ctrl+q: back")
+	helpText := lipgloss.NewStyle().Faint(true).Render("enter: edit/save • esc: back")
 
-	joined := lipgloss.JoinVertical(lipgloss.Left, title, h.form.View(), "", helpText)
+	content := []string{title}
+	if h.message != "" {
+		messageStyle := m.styles.correct
+		if h.messageIsError {
+			messageStyle = m.styles.mistake
+		}
+		content = append(content, style(h.message, messageStyle), "")
+	}
+	content = append(content, h.form.View(), "", helpText)
+
+	joined := lipgloss.JoinVertical(lipgloss.Left, content...)
 	s := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)
 	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, s)
 

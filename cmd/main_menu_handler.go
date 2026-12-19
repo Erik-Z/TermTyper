@@ -91,7 +91,7 @@ func (h *MainMenuHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 				h.cursor++
 			}
 
-		case "ctrl+q":
+		case "esc":
 			return NewPreAuthHandler(), nil
 		}
 	}
@@ -117,7 +117,7 @@ func (h *MainMenuHandler) Render(m *model) string {
 		menuItems = append(menuItems, choiceShow)
 	}
 
-	helpText := lipgloss.NewStyle().Faint(true).Render("\nenter: select, ctrl+q: logout")
+	helpText := lipgloss.NewStyle().Faint(true).Render("\nenter: select, esc: logout")
 
 	joined := lipgloss.JoinVertical(lipgloss.Left, append([]string{termtyper}, menuItems...)...)
 	joined = lipgloss.JoinVertical(lipgloss.Left, joined, helpText)

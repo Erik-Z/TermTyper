@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"reflect"
-	"termtyper/database"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -21,15 +20,9 @@ func (h *PreAuthHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 		switch msg.String() {
 		case "enter":
 			if _, ok := h.authMenu[newCursor].(GuestLogin); ok {
-				guestUser := database.ApplicationUser{
-					Id:       -1,
-					Username: "Guest",
-					Config: &database.UserConfig{
-						Time:  30,
-						Words: 30,
-					},
-				}
-				return NewMainMenuHandler(&guestUser, context.model), nil
+				guestUser := newGuestUser()
+				context.model.session.User = guestUser
+				return NewMainMenuHandler(guestUser, context.model), nil
 			}
 			switch h.authMenu[newCursor].(type) {
 			case Login:

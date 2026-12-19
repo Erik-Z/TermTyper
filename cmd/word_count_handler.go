@@ -52,8 +52,6 @@ func (h *WordCountTestHandler) HandleInput(msg tea.Msg, context *StateContext) (
 			if h.ValidateTransition(StateMainMenu, context) {
 				return NewMainMenuHandler(context.model.session.User, context.model), nil
 			}
-		case "ctrl+q":
-			return NewMainMenuHandler(context.model.session.User, context.model), nil
 		case "ctrl+r":
 			return NewWordCountTestHandler(h.mainMenu), nil
 		case "backspace", "ctrl+backspace", "ctrl+t":
@@ -96,7 +94,7 @@ func (h *WordCountTestHandler) Render(m *model) string {
 
 	s += m.indent(stopwatchView, indentBy) + "\n\n" + m.indent(linesAroundCursor, indentBy)
 	s += "\n\n\n"
-	s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("ctrl+r to restart, ctrl+q to menu", m.styles.toEnter))
+	s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("ctrl+r to restart, esc to menu", m.styles.toEnter))
 
 	return s
 }

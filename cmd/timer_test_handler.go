@@ -56,8 +56,6 @@ func (h *TimerTestHandler) HandleInput(msg tea.Msg, context *StateContext) (Stat
 				return NewMainMenuHandler(context.model.session.User, context.model), nil
 			}
 
-		case "ctrl+q":
-			return NewMainMenuHandler(context.model.session.User, context.model), nil
 		case "ctrl+r":
 			return NewTimerTestHandler(h.mainMenu), nil
 
@@ -100,7 +98,7 @@ func (h *TimerTestHandler) Render(m *model) string {
 
 	if !h.timer.isRunning {
 		s += "\n\n\n"
-		s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("ctrl+r to restart, ctrl+q to menu", m.styles.toEnter))
+		s += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, style("ctrl+r to restart, esc to menu", m.styles.toEnter))
 	}
 
 	return s + "\n"

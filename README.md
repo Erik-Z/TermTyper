@@ -11,13 +11,10 @@ A terminal typing test — play it locally or over SSH.
 ## Features
 
 - **Three test modes** — timed, word count, and zen (type freely).
-- **Live WPM chart** — speed per second with WPM, raw WPM, and accuracy.
 - **Replay** — watch your last run back, keystroke by keystroke.
-- **Profile & levels** — best/average WPM, consistency, accuracy, per-mode stats, and Monkeytype-style XP levels.
-- **Test history** — every run stored in SQLite and browsable, paginated.
-- **Global leaderboard** — per mode and time window (today, week, all time), with your own rank.
-- **Daily challenge** — one shared passage per day from a 1000-passage corpus of famous books; one attempt per player, results feed XP and the daily board.
-- **Themes** — ten color themes.
+- **Profile & levels** — best/average WPM, consistency, accuracy, per-mode stats, and levels.
+- **Global leaderboard** — see how you stack up against other players on a global leaderboard.
+- **Daily challenge** — a daily challenge that you can try once a day.
 - **Play over SSH** — serve the whole app on a port and anyone with an SSH client can play.
 
 ## Screenshots

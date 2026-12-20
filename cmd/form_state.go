@@ -46,12 +46,16 @@ func (f *formState[T]) Update(msg tea.Msg) (done bool, cmd tea.Cmd) {
 	return f.form.State == huh.StateCompleted, tea.Batch(commands...)
 }
 
+// Fit sizes the form to the terminal, doing work only when the width changed.
 func (f *formState[T]) Fit(termWidth int) {
 	if f.width == termWidth {
 		return
 	}
 	f.width = termWidth
+	f.applyWidth(termWidth)
+}
 
+func (f *formState[T]) applyWidth(termWidth int) {
 	width := termWidth - 2
 	if width > maxFormWidth {
 		width = maxFormWidth
@@ -66,6 +70,10 @@ func (f *formState[T]) Reset(message string, isError bool) tea.Cmd {
 	f.message = message
 	f.messageErr = isError
 	f.form = f.build(f.data)
+	if f.width > 0 {
+		// The rebuilt form is back at huh's default width.
+		f.applyWidth(f.width)
+	}
 	return f.form.Init()
 }
 

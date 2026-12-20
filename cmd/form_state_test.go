@@ -71,6 +71,23 @@ func TestFormStateResizesToTerminal(t *testing.T) {
 	}
 }
 
+func TestFormStateResetKeepsTheFittedWidth(t *testing.T) {
+	f := newFormState(&testFormData{}, buildTestForm)
+	f.Fit(120)
+
+	f.Reset("❌ nope", true)
+
+	widest := 0
+	for _, line := range strings.Split(f.View(), "\n") {
+		if w := len([]rune(dropAnsiCodes(line))); w > widest {
+			widest = w
+		}
+	}
+	if widest > maxFormWidth {
+		t.Errorf("form is %d wide after reset, want <= %d", widest, maxFormWidth)
+	}
+}
+
 func TestFormStateResetRebuildsFromData(t *testing.T) {
 	data := &testFormData{name: "typed"}
 	f := newFormState(data, buildTestForm)

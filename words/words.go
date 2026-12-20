@@ -1,47 +1,91 @@
 package words
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
+	"io/fs"
 	"math/rand/v2"
+	"path/filepath"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
-//TODO: Add quote test.
+const DefaultLanguage = "english"
 
-//go:embed embeds/common-english.json
-var commonWords string
-
-type MetaData struct {
-	Name string
-	Size int
-}
+//go:embed embeds/languages/*.json
+var languageFiles embed.FS
 
 type WordList struct {
-	MetaData MetaData
-	Words    []string
+	Name  string   `json:"name"`
+	Words []string `json:"words"`
+}
+
+var languages = loadLanguages()
+
+func loadLanguages() map[string]WordList {
+	paths, err := fs.Glob(languageFiles, "embeds/languages/*.json")
+	if err != nil {
+		panic(err)
+	}
+
+	lists := make(map[string]WordList, len(paths))
+	for _, path := range paths {
+		data, err := languageFiles.ReadFile(path)
+		if err != nil {
+			panic(err)
+		}
+
+		var list WordList
+		if err := json.Unmarshal(data, &list); err != nil {
+			panic("words: " + path + ": " + err.Error())
+		}
+		if list.Name == "" {
+			list.Name = strings.TrimSuffix(filepath.Base(path), ".json")
+		}
+		if len(list.Words) == 0 {
+			panic("words: " + path + " has no words")
+		}
+
+		lists[list.Name] = list
+	}
+	return lists
+}
+
+func Languages() []string {
+	names := make([]string, 0, len(languages))
+	for name := range languages {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 type WordGenerator struct {
 	Count       int
 	Punctuation bool
-	poolsJson   map[string]WordList
+	Language    string
 	currentPool []string
-	poolIndex   int
 }
 
 func NewGenerator() WordGenerator {
-	var gen WordGenerator
-	gen.Count = 300
-	gen.poolsJson = addEmbededSources(make(map[string]WordList, 0))
-
-	return gen
+	return WordGenerator{
+		Count:    300,
+		Language: DefaultLanguage,
+	}
 }
 
-func (gen *WordGenerator) Generate(wordListName string) []rune {
-	pool := gen.poolsJson[wordListName].Words
+func (gen *WordGenerator) pool() []string {
+	list, ok := languages[gen.Language]
+	if !ok {
+		list = languages[DefaultLanguage]
+	}
+	return list.Words
+}
+
+func (gen *WordGenerator) Generate() []rune {
+	pool := append([]string(nil), gen.pool()...)
 	rand.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
 
 	wordsNeeded := gen.Count
@@ -52,7 +96,6 @@ func (gen *WordGenerator) Generate(wordListName string) []rune {
 	amount := min(wordsNeeded, len(pool))
 	words := pool[0:amount]
 	gen.currentPool = pool
-	gen.poolIndex = amount
 
 	if !gen.Punctuation {
 		return []rune(strings.Join(words, " "))
@@ -152,14 +195,10 @@ func (gen *WordGenerator) generateQuotedPhrase() []rune {
 }
 
 func (gen *WordGenerator) randomWord() string {
-	if gen.poolIndex >= len(gen.currentPool) {
-		// Reset if we've used all words
-		rand.Shuffle(len(gen.currentPool), func(i, j int) { gen.currentPool[i], gen.currentPool[j] = gen.currentPool[j], gen.currentPool[i] })
-		gen.poolIndex = 0
+	if len(gen.currentPool) == 0 {
+		return ""
 	}
-	word := gen.currentPool[gen.poolIndex]
-	gen.poolIndex++
-	return word
+	return gen.currentPool[rand.IntN(len(gen.currentPool))]
 }
 
 func containsEndPunct(r []rune) bool {
@@ -177,17 +216,4 @@ func capitalizeFirst(s string) string {
 	}
 	r, size := utf8.DecodeRuneInString(s)
 	return string(unicode.ToUpper(r)) + s[size:]
-}
-
-func addEmbededSources(sources map[string]WordList) map[string]WordList {
-	var wordList WordList
-	err := json.Unmarshal([]byte(commonWords), &wordList)
-
-	if err != nil {
-		panic(err)
-	}
-
-	sources["Common words"] = wordList
-
-	return sources
 }

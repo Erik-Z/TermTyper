@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"termtyper/database"
+	wordlists "termtyper/words"
 )
 
 type fakeConfigStore struct {
@@ -80,6 +81,20 @@ func TestSettingsAreDirtyAndCommit(t *testing.T) {
 	theme.Commit(&themeNext)
 	if themeNext.Theme != AvailableThemes[1].Name {
 		t.Errorf("theme commit = %q, want %q", themeNext.Theme, AvailableThemes[1].Name)
+	}
+
+	language := &LanguageSettings{languages: wordlists.Languages(), selectionCursor: languageIndex(&cfg)}
+	if language.IsDirty(&cfg) {
+		t.Error("language should start clean")
+	}
+	language.MoveRight()
+	if !language.IsDirty(&cfg) {
+		t.Error("language should be dirty after moving")
+	}
+	languageNext := cfg
+	language.Commit(&languageNext)
+	if languageNext.Language != wordlists.Languages()[1] {
+		t.Errorf("language commit = %q, want %q", languageNext.Language, wordlists.Languages()[1])
 	}
 }
 

@@ -18,10 +18,11 @@ type TimerTestHandler struct {
 func NewTimerTestHandler(menu MainMenuHandler) *TimerTestHandler {
 	testDuration := time.Duration(menu.currentUser.Config.Time) * time.Second
 	menu.timerTestWordGenerator.Punctuation = menu.currentUser.Config.Punctuation
+	menu.timerTestWordGenerator.Language = menu.currentUser.Config.Language
 	return &TimerTestHandler{
 		BaseStateHandler: NewBaseStateHandler(StateTimerTest),
 		mainMenu:         menu,
-		engine:           typing.New(menu.timerTestWordGenerator.Generate("Common words")),
+		engine:           typing.New(menu.timerTestWordGenerator.Generate()),
 		timer: Timer{
 			timer:     timer.New(testDuration),
 			duration:  testDuration,

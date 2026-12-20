@@ -3,12 +3,11 @@ package cmd
 import (
 	"fmt"
 	"termtyper/database"
+	"termtyper/words"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
-
-//TODO: add "unsaved settings. Do you want to save before returning to main menu"
 
 type SettingsHandler struct {
 	*BaseStateHandler
@@ -43,6 +42,11 @@ type ThemeSettings struct {
 	themeIndex int
 }
 
+type LanguageSettings struct {
+	languages       []string
+	selectionCursor int
+}
+
 func NewSettingsHandler(user *database.ApplicationUser) *SettingsHandler {
 	wordCountSelection := []int{15, 30, 45, 60}
 	timerSelection := []int{15, 30, 60, 120}
@@ -65,10 +69,15 @@ func NewSettingsHandler(user *database.ApplicationUser) *SettingsHandler {
 		themeIndex: GetThemeIndex(user.Config.Theme),
 	}
 
+	languageSettings := LanguageSettings{
+		languages:       words.Languages(),
+		selectionCursor: languageIndex(user.Config),
+	}
+
 	return &SettingsHandler{
 		BaseStateHandler:  NewBaseStateHandler(StateSettings),
 		settingsCursor:    0,
-		settingSelections: []TestSetting{&timerSettings, &wordsSettings, &punctuationSettings, &themeSettings},
+		settingSelections: []TestSetting{&timerSettings, &wordsSettings, &punctuationSettings, &themeSettings, &languageSettings},
 	}
 }
 
@@ -122,9 +131,6 @@ func (h *SettingsHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 	return h, nil
 }
 
-// commit applies the given settings to a candidate config and persists it once.
-// The session only adopts the candidate when the write succeeds, so "saved"
-// always means persisted.
 func (h *SettingsHandler) commit(context *StateContext, settings ...TestSetting) error {
 	candidate := *context.model.session.User.Config
 	for _, setting := range settings {
@@ -324,6 +330,54 @@ func (t *ThemeSettings) IsDirty(cfg *database.UserConfig) bool {
 
 func (t *ThemeSettings) Commit(cfg *database.UserConfig) {
 	cfg.Theme = AvailableThemes[t.themeIndex].Name
+}
+
+func languageIndex(cfg *database.UserConfig) int {
+	name := cfg.Language
+	if name == "" {
+		name = words.DefaultLanguage
+	}
+	for i, language := range words.Languages() {
+		if language == name {
+			return i
+		}
+	}
+	return 0
+}
+
+func (l *LanguageSettings) render(styles Styles, cfg *database.UserConfig) string {
+	var renderColor StringStyle
+	if l.selectionCursor == languageIndex(cfg) {
+		renderColor = styles.themeFunc
+	} else {
+		renderColor = styles.toEnter
+	}
+	selectionsStr := "[" + style(l.languages[l.selectionCursor], renderColor) + "]"
+	return fmt.Sprintf("%s %s", "Language", selectionsStr)
+}
+
+func (l *LanguageSettings) MoveLeft() {
+	if l.selectionCursor == 0 {
+		l.selectionCursor = len(l.languages) - 1
+	} else {
+		l.selectionCursor--
+	}
+}
+
+func (l *LanguageSettings) MoveRight() {
+	if l.selectionCursor == len(l.languages)-1 {
+		l.selectionCursor = 0
+	} else {
+		l.selectionCursor++
+	}
+}
+
+func (l *LanguageSettings) IsDirty(cfg *database.UserConfig) bool {
+	return l.selectionCursor != languageIndex(cfg)
+}
+
+func (l *LanguageSettings) Commit(cfg *database.UserConfig) {
+	cfg.Language = l.languages[l.selectionCursor]
 }
 
 func formatSettingsDuration(seconds int) string {

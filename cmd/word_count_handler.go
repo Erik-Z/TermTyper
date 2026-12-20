@@ -19,6 +19,7 @@ type WordCountTestHandler struct {
 func NewWordCountTestHandler(menu MainMenuHandler) *WordCountTestHandler {
 	menu.wordTestWordGenerator.Count = menu.currentUser.Config.Words
 	menu.wordTestWordGenerator.Punctuation = menu.currentUser.Config.Punctuation
+	menu.wordTestWordGenerator.Language = menu.currentUser.Config.Language
 	return &WordCountTestHandler{
 		BaseStateHandler: NewBaseStateHandler(StateWordCountTest),
 		stopwatch: StopWatch{
@@ -26,7 +27,7 @@ func NewWordCountTestHandler(menu MainMenuHandler) *WordCountTestHandler {
 			isRunning: false,
 		},
 		mainMenu: menu,
-		engine:   typing.New(menu.wordTestWordGenerator.Generate("Common words")),
+		engine:   typing.New(menu.wordTestWordGenerator.Generate()),
 	}
 }
 

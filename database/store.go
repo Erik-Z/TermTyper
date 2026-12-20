@@ -227,6 +227,21 @@ func (s *SQLiteStore) SaveTestRecord(record *TestRecord) error {
 	}
 
 	_, err = tx.Exec(
+		`INSERT INTO personal_bests (user_id, test_type, wpm, accuracy, achieved_at)
+		VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(user_id, test_type) DO UPDATE SET
+			wpm = excluded.wpm,
+			accuracy = excluded.accuracy,
+			achieved_at = excluded.achieved_at
+		WHERE excluded.wpm > personal_bests.wpm
+			OR (excluded.wpm = personal_bests.wpm AND excluded.accuracy > personal_bests.accuracy)`,
+		record.UserID, record.TestType, record.WPM, record.Accuracy,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update personal best: %w", err)
+	}
+
+	_, err = tx.Exec(
 		`DELETE FROM test_history
 		WHERE user_id = ? AND id NOT IN (
 			SELECT id FROM test_history

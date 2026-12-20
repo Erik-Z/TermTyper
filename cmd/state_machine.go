@@ -21,6 +21,7 @@ const (
 	StateReplay
 	StateProfile
 	StateTestHistory
+	StateLeaderboard
 )
 
 type StateMachine struct {
@@ -53,6 +54,7 @@ func NewStateMachine() *StateMachine {
 				StateSettings,
 				StateUserSettings,
 				StateProfile,
+				StateLeaderboard,
 			},
 			StateTimerTest: {
 				StateResults,
@@ -97,6 +99,9 @@ func NewStateMachine() *StateMachine {
 			StateTestHistory: {
 				StateProfile,
 			},
+			StateLeaderboard: {
+				StateMainMenu,
+			},
 		},
 		handlers: make(map[StateType]StateHandler),
 	}
@@ -115,6 +120,7 @@ func NewStateMachine() *StateMachine {
 	sm.handlers[StateReplay] = &ReplayHandler{}
 	sm.handlers[StateProfile] = NewProfileHandler()
 	sm.handlers[StateTestHistory] = NewTestHistoryHandler()
+	sm.handlers[StateLeaderboard] = NewLeaderboardHandler()
 
 	return sm
 }

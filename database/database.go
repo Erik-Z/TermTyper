@@ -2,9 +2,10 @@ package database
 
 // Stores holds the store interfaces the app runs on.
 type Stores struct {
-	Users   UserStore
-	Config  ConfigStore
-	History HistoryStore
+	Users       UserStore
+	Config      ConfigStore
+	History     HistoryStore
+	Leaderboard LeaderboardStore
 }
 
 func InitDB() Stores {
@@ -15,8 +16,9 @@ func InitDB() Stores {
 
 	store := NewSQLiteStore(db)
 	return Stores{
-		Users:   store,
-		Config:  store,
-		History: store,
+		Users:       store,
+		Config:      store,
+		History:     store,
+		Leaderboard: store,
 	}
 }

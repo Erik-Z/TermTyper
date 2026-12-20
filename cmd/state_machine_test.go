@@ -178,6 +178,24 @@ func TestStateMachineAllowsProfileRoundTrip(t *testing.T) {
 	}
 }
 
+func TestStateMachineAllowsLeaderboardRoundTrip(t *testing.T) {
+	m := &model{}
+	sm := NewStateMachine()
+	sm.currentState = StateMainMenu
+
+	sm.handlers[StateMainMenu] = &fakeHandler{BaseStateHandler: NewBaseStateHandler(StateMainMenu), next: newFakeHandler(StateLeaderboard)}
+	sm.HandleInput(nil, m)
+	if sm.GetCurrentState() != StateLeaderboard {
+		t.Fatalf("state = %d, want StateLeaderboard", sm.GetCurrentState())
+	}
+
+	sm.handlers[StateLeaderboard] = &fakeHandler{BaseStateHandler: NewBaseStateHandler(StateLeaderboard), next: newFakeHandler(StateMainMenu)}
+	sm.HandleInput(nil, m)
+	if sm.GetCurrentState() != StateMainMenu {
+		t.Errorf("state = %d, want StateMainMenu", sm.GetCurrentState())
+	}
+}
+
 func TestStateMachineRender(t *testing.T) {
 	m := &model{}
 	sm := NewStateMachine()

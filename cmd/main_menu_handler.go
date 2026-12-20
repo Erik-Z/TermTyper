@@ -56,6 +56,7 @@ func NewMainMenuHandler(user *database.ApplicationUser, m *model) *MainMenuHandl
 			"Zen",
 			"Profile",
 			"Config",
+			"Leaderboard",
 		},
 		currentUser:            user,
 		cursor:                 0,
@@ -106,6 +107,8 @@ func (h *MainMenuHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 				return NewProfileHandler(), nil
 			case "Config":
 				return NewSettingsHandler(context.model.session.User), nil
+			case "Leaderboard":
+				return NewLeaderboardHandler(), nil
 			}
 		case "up", "k":
 			h.moveCursor(-1, 0)

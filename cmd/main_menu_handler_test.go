@@ -39,7 +39,7 @@ func TestMainMenuGridNavigation(t *testing.T) {
 		want  int
 	}{
 		{"down moves one row", 0, keyPress(tea.KeyDown, ""), 2},
-		{"j moves one row", 3, keyPress('j', "j"), 4},
+		{"j moves one row", 3, keyPress('j', "j"), 5},
 		{"up moves one row", 4, keyPress(tea.KeyUp, ""), 2},
 		{"k moves one row", 4, keyPress('k', "k"), 2},
 		{"right moves one column", 0, keyPress(tea.KeyRight, ""), 1},
@@ -47,13 +47,13 @@ func TestMainMenuGridNavigation(t *testing.T) {
 		{"left moves one column", 3, keyPress(tea.KeyLeft, ""), 2},
 		{"h moves one column", 1, keyPress('h', "h"), 0},
 		{"up wraps to the last row", 0, keyPress(tea.KeyUp, ""), 4},
-		{"k wraps to the last row", 1, keyPress('k', "k"), 4},
+		{"k wraps to the last row", 1, keyPress('k', "k"), 5},
 		{"down wraps to the first row", 4, keyPress(tea.KeyDown, ""), 0},
 		{"j wraps to the first row", 4, keyPress('j', "j"), 0},
 		{"left wraps to the last column", 0, keyPress(tea.KeyLeft, ""), 1},
 		{"h wraps to the last column", 2, keyPress('h', "h"), 3},
 		{"right wraps to the first column", 1, keyPress(tea.KeyRight, ""), 0},
-		{"right on the short last row stays", 4, keyPress(tea.KeyRight, ""), 4},
+		{"right moves one column on the last row", 4, keyPress(tea.KeyRight, ""), 5},
 	}
 
 	for _, tt := range tests {
@@ -76,8 +76,8 @@ func TestMainMenuCursorStartsAtFirstItem(t *testing.T) {
 	if h.cursor != 0 {
 		t.Errorf("cursor = %d, want 0", h.cursor)
 	}
-	if len(h.MainMenuSelection) != 5 {
-		t.Fatalf("menu has %d items, want 5", len(h.MainMenuSelection))
+	if len(h.MainMenuSelection) != 6 {
+		t.Fatalf("menu has %d items, want 6", len(h.MainMenuSelection))
 	}
 }
 
@@ -92,6 +92,7 @@ func TestMainMenuEnterDispatchesEveryItem(t *testing.T) {
 		{"Zen", StateZenMode, &ZenModeHandler{}},
 		{"Profile", StateProfile, &ProfileHandler{}},
 		{"Config", StateSettings, &SettingsHandler{}},
+		{"Leaderboard", StateLeaderboard, &LeaderboardHandler{}},
 	}
 
 	m := &model{
@@ -109,7 +110,7 @@ func TestMainMenuEnterDispatchesEveryItem(t *testing.T) {
 		t.Run(tt.item, func(t *testing.T) {
 			h := &MainMenuHandler{
 				BaseStateHandler:       NewBaseStateHandler(StateMainMenu),
-				MainMenuSelection:      []string{"Timer", "Word Count", "Zen", "Profile", "Config"},
+				MainMenuSelection:      []string{"Timer", "Word Count", "Zen", "Profile", "Config", "Leaderboard"},
 				cursor:                 index,
 				currentUser:            user,
 				timerTestWordGenerator: words.NewGenerator(),
@@ -194,7 +195,7 @@ func TestMainMenuColumnsAlign(t *testing.T) {
 		case 1:
 			second = "Profile"
 		default:
-			continue // the last row is short
+			second = "Leaderboard"
 		}
 		if got := strings.Index(row, second); got != wantColumn {
 			t.Errorf("row %d second column starts at %d, want %d", i, got, wantColumn)

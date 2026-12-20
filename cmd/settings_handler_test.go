@@ -93,8 +93,9 @@ func TestSettingsAreDirtyAndCommit(t *testing.T) {
 	}
 	languageNext := cfg
 	language.Commit(&languageNext)
-	if languageNext.Language != wordlists.Languages()[1] {
-		t.Errorf("language commit = %q, want %q", languageNext.Language, wordlists.Languages()[1])
+	wantLanguage := wordlists.Languages()[(languageIndex(&cfg)+1)%len(wordlists.Languages())]
+	if languageNext.Language != wantLanguage {
+		t.Errorf("language commit = %q, want %q", languageNext.Language, wantLanguage)
 	}
 }
 

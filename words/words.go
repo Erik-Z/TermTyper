@@ -58,8 +58,38 @@ func Languages() []string {
 	for name := range languages {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	sort.Slice(names, func(i, j int) bool {
+		a, b := names[i], names[j]
+		if coreA, coreB := isCoreList(a), isCoreList(b); coreA != coreB {
+			return coreA
+		}
+		la, lb := len(languages[a].Words), len(languages[b].Words)
+		if la != lb {
+			return la < lb
+		}
+		return a < b
+	})
 	return names
+}
+
+func isCoreList(name string) bool {
+	if name == "english" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(name, "english_")
+	if !ok || !strings.HasSuffix(rest, "k") {
+		return false
+	}
+	digits := strings.TrimSuffix(rest, "k")
+	if digits == "" {
+		return false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 type WordGenerator struct {

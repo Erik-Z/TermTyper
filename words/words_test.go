@@ -140,6 +140,39 @@ func TestLanguagesLoaded(t *testing.T) {
 	}
 }
 
+func TestLanguagesAreOrdered(t *testing.T) {
+	names := Languages()
+	if names[0] != "english" {
+		t.Errorf("first language = %q, want english", names[0])
+	}
+
+	index := func(name string) int {
+		for i, n := range names {
+			if n == name {
+				return i
+			}
+		}
+		return -1
+	}
+
+	numbered := []string{"english_1k", "english_5k", "english_10k", "english_25k", "english_450k"}
+	for i := 0; i < len(numbered)-1; i++ {
+		if index(numbered[i]) > index(numbered[i+1]) {
+			t.Errorf("%q listed after %q: %v", numbered[i], numbered[i+1], names)
+		}
+	}
+
+	// Every core list comes before the special-purpose ones.
+	seenSpecial := false
+	for _, name := range names {
+		if !isCoreList(name) {
+			seenSpecial = true
+		} else if seenSpecial {
+			t.Errorf("core list %q is interleaved with the special lists: %v", name, names)
+		}
+	}
+}
+
 func TestGenerateUsesSelectedLanguage(t *testing.T) {
 	gen := NewGenerator()
 	gen.Language = "english_1k"

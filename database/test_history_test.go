@@ -303,6 +303,66 @@ func TestMultipleUsersTestHistory(t *testing.T) {
 	}
 }
 
+func TestLifetimeStatsSurvivePruning(t *testing.T) {
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "lifetime@test.com")
+
+	total := maxTestHistory + 5
+	for i := 0; i < total; i++ {
+		record := &TestRecord{
+			UserID:        user.Id,
+			TestType:      "timer",
+			TestValue:     30,
+			Duration:      30,
+			WPM:           60,
+			WordsTyped:    300,
+			Accuracy:      90,
+			IsPunctuation: false,
+			RawChars:      1500,
+			MistakesCount: 2,
+			XP:            54,
+		}
+		if err := store.SaveTestRecord(record); err != nil {
+			t.Fatalf("SaveTestRecord failed at %d: %v", i, err)
+		}
+	}
+
+	count, err := store.TestCount(user.Id)
+	if err != nil {
+		t.Fatalf("TestCount failed: %v", err)
+	}
+	if count != maxTestHistory {
+		t.Errorf("history rows = %d, want %d", count, maxTestHistory)
+	}
+
+	lifetime, err := store.LifetimeStats(user.Id)
+	if err != nil {
+		t.Fatalf("LifetimeStats failed: %v", err)
+	}
+	if lifetime.Tests != total {
+		t.Errorf("lifetime tests = %d, want %d (pruning must not lose them)", lifetime.Tests, total)
+	}
+	if lifetime.XP != 54*total {
+		t.Errorf("lifetime xp = %d, want %d", lifetime.XP, 54*total)
+	}
+	if lifetime.Words != 300*total || lifetime.Chars != 1500*total || lifetime.Mistakes != 2*total {
+		t.Errorf("lifetime totals = %+v", lifetime)
+	}
+}
+
+func TestLifetimeStatsEmptyForUnknownUser(t *testing.T) {
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "fresh@test.com")
+
+	lifetime, err := store.LifetimeStats(user.Id)
+	if err != nil {
+		t.Fatalf("LifetimeStats failed: %v", err)
+	}
+	if lifetime != (LifetimeStats{}) {
+		t.Errorf("lifetime = %+v, want zero", lifetime)
+	}
+}
+
 func TestTestHistoryOrdering(t *testing.T) {
 	store := setupTestStore(t)
 	user := createTestUser(t, store, "test@test.com")

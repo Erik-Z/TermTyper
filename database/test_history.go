@@ -17,6 +17,17 @@ type TestRecord struct {
 	RawChars      int
 	MistakesCount int
 	CreatedAt     time.Time
+
+	XP int
+}
+
+type LifetimeStats struct {
+	XP       int
+	Tests    int
+	Duration float64 // seconds
+	Words    int
+	Chars    int
+	Mistakes int
 }
 
 const maxTestHistory = 1000

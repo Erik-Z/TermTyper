@@ -3,6 +3,7 @@ package cmd
 import (
 	"log"
 	"termtyper/database"
+	"termtyper/stats"
 	"termtyper/typing"
 )
 
@@ -23,6 +24,7 @@ func saveTestResult(context *StateContext, outcome typing.TestOutcome, testType 
 		IsPunctuation: isPunctuation,
 		RawChars:      outcome.RawInputCount,
 		MistakesCount: outcome.MistakesCount,
+		XP:            stats.XPForTest(outcome.WPM, outcome.Accuracy),
 	}
 
 	if err := context.model.stores.History.SaveTestRecord(record); err != nil {

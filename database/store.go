@@ -6,7 +6,6 @@ import (
 	"fmt"
 )
 
-// UserStore is the user slice of the store: accounts and identity.
 type UserStore interface {
 	CreateUser(email, password, displayName string) (*ApplicationUser, error)
 	AuthenticateUser(email, password string) (*ApplicationUser, error)
@@ -14,17 +13,16 @@ type UserStore interface {
 	UpdateDisplayName(userID int64, displayName string) error
 }
 
-// ConfigStore is the settings slice of the store.
 type ConfigStore interface {
 	Config(userID int64) (UserConfig, error)
 	UpdateConfig(userID int64, cfg UserConfig) error
 }
 
-// HistoryStore is the test-history slice of the store.
 type HistoryStore interface {
 	SaveTestRecord(record *TestRecord) error
 	TestHistory(userID int64, limit int) ([]TestRecord, error)
 	TestCount(userID int64) (int, error)
+	LifetimeStats(userID int64) (LifetimeStats, error)
 }
 
 // SQLiteStore is the sqlite adapter for all store interfaces. It is the only
@@ -212,6 +210,23 @@ func (s *SQLiteStore) SaveTestRecord(record *TestRecord) error {
 	}
 
 	_, err = tx.Exec(
+		`INSERT INTO user_stats
+		(user_id, xp, tests, duration_seconds, words_typed, raw_chars, mistakes)
+		VALUES (?, ?, 1, ?, ?, ?, ?)
+		ON CONFLICT(user_id) DO UPDATE SET
+			xp = xp + excluded.xp,
+			tests = tests + 1,
+			duration_seconds = duration_seconds + excluded.duration_seconds,
+			words_typed = words_typed + excluded.words_typed,
+			raw_chars = raw_chars + excluded.raw_chars,
+			mistakes = mistakes + excluded.mistakes`,
+		record.UserID, record.XP, record.Duration, record.WordsTyped, record.RawChars, record.MistakesCount,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update lifetime stats: %w", err)
+	}
+
+	_, err = tx.Exec(
 		`DELETE FROM test_history
 		WHERE user_id = ? AND id NOT IN (
 			SELECT id FROM test_history
@@ -266,4 +281,17 @@ func (s *SQLiteStore) TestCount(userID int64) (int, error) {
 	var count int
 	err := s.db.QueryRow("SELECT COUNT(*) FROM test_history WHERE user_id = ?", userID).Scan(&count)
 	return count, err
+}
+
+func (s *SQLiteStore) LifetimeStats(userID int64) (LifetimeStats, error) {
+	var l LifetimeStats
+	err := s.db.QueryRow(
+		`SELECT xp, tests, duration_seconds, words_typed, raw_chars, mistakes
+		 FROM user_stats WHERE user_id = ?`,
+		userID,
+	).Scan(&l.XP, &l.Tests, &l.Duration, &l.Words, &l.Chars, &l.Mistakes)
+	if err == sql.ErrNoRows {
+		return LifetimeStats{}, nil
+	}
+	return l, err
 }

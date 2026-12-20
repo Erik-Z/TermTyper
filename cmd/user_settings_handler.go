@@ -54,7 +54,7 @@ func NewUserSettingsHandler(user *database.ApplicationUser) *UserSettingsHandler
 
 func (h *UserSettingsHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
 	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "esc" {
-		return NewMainMenuHandler(h.user, context.model), nil
+		return NewProfileHandler(), nil
 	}
 
 	done, cmd := h.form.Update(msg)

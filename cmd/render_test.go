@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"termtyper/database"
 	"termtyper/typing"
 	"termtyper/words"
 
@@ -24,6 +25,14 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 		styles:          testStyles(),
 	}
 	m.styles = createStyles(m.termProfile, m.foregroundColor, GetThemeColor("Magenta"))
+	m.session.User.Id = 1
+	m.stores = database.Stores{
+		History: &fakeHistoryStore{records: []database.TestRecord{
+			{TestType: "timer", WPM: 72, Accuracy: 96, Duration: 30, WordsTyped: 50, RawChars: 250, MistakesCount: 3},
+			{TestType: "words", WPM: 64, Accuracy: 92, Duration: 45, WordsTyped: 60, RawChars: 300, MistakesCount: 6},
+			{TestType: "zen", WPM: 55, Accuracy: 88, Duration: 120, WordsTyped: 90, RawChars: 450, MistakesCount: 12},
+		}},
+	}
 
 	menu := MainMenuHandler{
 		currentUser:            m.session.User,
@@ -57,6 +66,8 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 		{"unsaved prompt", func() string { return NewUnsavedPromptHandler(settings, m.session.User, m).Render(m) }},
 		{"user settings", func() string { return NewUserSettingsHandler(m.session.User).Render(m) }},
 		{"replay", func() string { return NewReplayHandler([]rune("hello"), nil, menu, "timer").Render(m) }},
+		{"profile", func() string { return NewProfileHandler().Render(m) }},
+		{"test history", func() string { return NewTestHistoryHandler().Render(m) }},
 	}
 
 	for _, size := range [][2]int{{80, 24}, {120, 40}, {60, 20}} {

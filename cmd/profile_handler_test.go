@@ -1,0 +1,217 @@
+package cmd
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"termtyper/database"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+)
+
+// profileFakeHistoryStore is a database.HistoryStore seeded with fixed records.
+type profileFakeHistoryStore struct {
+	records  []database.TestRecord
+	lifetime database.LifetimeStats
+	err      error
+	calls    int
+}
+
+func (f *profileFakeHistoryStore) SaveTestRecord(record *database.TestRecord) error { return nil }
+
+func (f *profileFakeHistoryStore) TestHistory(userID int64, limit int) ([]database.TestRecord, error) {
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.records, nil
+}
+
+func (f *profileFakeHistoryStore) TestCount(userID int64) (int, error) {
+	return len(f.records), nil
+}
+
+func (f *profileFakeHistoryStore) LifetimeStats(userID int64) (database.LifetimeStats, error) {
+	if f.err != nil {
+		return database.LifetimeStats{}, f.err
+	}
+	return f.lifetime, nil
+}
+
+func profileTestRecords() []database.TestRecord {
+	// Newest first, as the store returns them.
+	return []database.TestRecord{
+		{TestType: "words", WPM: 80, Accuracy: 95, Duration: 30, WordsTyped: 60, RawChars: 300, MistakesCount: 5},
+		{TestType: "timer", WPM: 60, Accuracy: 90, Duration: 60, WordsTyped: 40, RawChars: 200, MistakesCount: 3},
+		{TestType: "zen", WPM: 70, Accuracy: 92, Duration: 45, WordsTyped: 50, RawChars: 250, MistakesCount: 2},
+		{TestType: "words", WPM: 50, Accuracy: 88, Duration: 30, WordsTyped: 30, RawChars: 150, MistakesCount: 4},
+	}
+}
+
+func profileTestUser() *database.ApplicationUser {
+	config := database.DefaultConfig
+	return &database.ApplicationUser{
+		Id:          7,
+		Username:    "erik",
+		DisplayName: "Erik",
+		Config:      &config,
+	}
+}
+
+func profileTestModel(width, height int, user *database.ApplicationUser, store database.HistoryStore) *model {
+	return &model{
+		width:   width,
+		height:  height,
+		session: &Session{User: user},
+		styles:  testStyles(),
+		stores:  database.Stores{History: store},
+	}
+}
+
+func assertProfileFits(t *testing.T, out string, m *model) {
+	t.Helper()
+	lines := strings.Split(out, "\n")
+	if len(lines) > m.height-2 {
+		t.Errorf("rendered %d lines, want <= %d", len(lines), m.height-2)
+	}
+	for i, line := range lines {
+		if w := lipgloss.Width(dropAnsiCodes(line)); w > m.width-2 {
+			t.Errorf("line %d width = %d, want <= %d: %q", i, w, m.width-2, dropAnsiCodes(line))
+		}
+	}
+}
+
+func TestProfileHandlerRendersAnalytics(t *testing.T) {
+	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
+
+	out := NewProfileHandler().Render(m)
+	plain := dropAnsiCodes(out)
+
+	for _, want := range []string{"Profile", "Erik", "Level", "XP", "WPM", "words", "timer", "zen", "Recent WPM", "esc: back"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("output missing %q:\n%s", want, plain)
+		}
+	}
+	assertProfileFits(t, out, m)
+}
+
+func TestProfileHandlerFitsScreen(t *testing.T) {
+	sizes := []struct {
+		name          string
+		width, height int
+	}{
+		{"80x24", 80, 24},
+		{"60x20", 60, 20},
+	}
+
+	for _, size := range sizes {
+		t.Run(size.name, func(t *testing.T) {
+			m := profileTestModel(size.width, size.height, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
+
+			out := NewProfileHandler().Render(m)
+			plain := dropAnsiCodes(out)
+
+			wants := []string{"Level", "WPM", "Test History", "User Settings"}
+			if size.width >= 80 {
+				wants = append(wants, "timer")
+			}
+			for _, want := range wants {
+				if !strings.Contains(plain, want) {
+					t.Errorf("output missing %q:\n%s", want, plain)
+				}
+			}
+			assertProfileFits(t, out, m)
+		})
+	}
+}
+
+func TestProfileHandlerGuestAsksToSignIn(t *testing.T) {
+	m := profileTestModel(80, 24, newGuestUser(), nil)
+
+	out := NewProfileHandler().Render(m)
+	plain := strings.ToLower(dropAnsiCodes(out))
+
+	if !strings.Contains(plain, "sign in") {
+		t.Errorf("guest view should ask the user to sign in:\n%s", plain)
+	}
+	assertProfileFits(t, out, m)
+}
+
+func TestProfileHandlerShowsHistoryError(t *testing.T) {
+	store := &profileFakeHistoryStore{err: errors.New("history unavailable")}
+	m := profileTestModel(80, 24, profileTestUser(), store)
+
+	out := NewProfileHandler().Render(m)
+	plain := dropAnsiCodes(out)
+
+	if !strings.Contains(plain, "history unavailable") {
+		t.Errorf("output missing the history error:\n%s", plain)
+	}
+	if store.calls == 0 {
+		t.Error("expected the handler to query the history store")
+	}
+	assertProfileFits(t, out, m)
+}
+
+func TestProfileHandlerEscReturnsToMainMenu(t *testing.T) {
+	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{})
+
+	next, _ := NewProfileHandler().HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc}, &StateContext{model: m})
+
+	if next.GetStateType() != StateMainMenu {
+		t.Errorf("esc moved to state %d, want StateMainMenu", next.GetStateType())
+	}
+}
+
+func TestProfileHandlerNavigatesToPages(t *testing.T) {
+	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
+	context := &StateContext{model: m}
+	h := NewProfileHandler()
+
+	if h.cursor != 0 {
+		t.Errorf("cursor = %d, want 0", h.cursor)
+	}
+
+	h.HandleInput(keyPress(tea.KeyDown, ""), context)
+	if h.cursor != 1 {
+		t.Errorf("cursor = %d, want 1", h.cursor)
+	}
+	h.HandleInput(keyPress(tea.KeyDown, ""), context)
+	if h.cursor != 0 {
+		t.Errorf("cursor = %d, want wrap to 0", h.cursor)
+	}
+
+	next, _ := h.HandleInput(keyPress(tea.KeyEnter, ""), context)
+	if next.GetStateType() != StateTestHistory {
+		t.Errorf("enter on Test History went to state %d", next.GetStateType())
+	}
+
+	h.HandleInput(keyPress(tea.KeyDown, ""), context)
+	next, _ = h.HandleInput(keyPress(tea.KeyEnter, ""), context)
+	if next.GetStateType() != StateUserSettings {
+		t.Errorf("enter on User Settings went to state %d", next.GetStateType())
+	}
+}
+
+func TestProfileHandlerRendersNavPane(t *testing.T) {
+	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
+
+	plain := dropAnsiCodes(NewProfileHandler().Render(m))
+
+	for _, want := range []string{"Test History", "User Settings", "enter: open"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("output missing %q:\n%s", want, plain)
+		}
+	}
+}
+
+func TestProfileSparklineFlatSeries(t *testing.T) {
+	got := profileSparkline([]float64{42, 42, 42})
+	want := strings.Repeat(string(profileSparkBlocks[(len(profileSparkBlocks)-1)/2]), 3)
+
+	if got != want {
+		t.Errorf("flat sparkline = %q, want %q", got, want)
+	}
+}

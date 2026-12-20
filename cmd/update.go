@@ -10,15 +10,26 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 
 	case tea.WindowSizeMsg:
-		changed := (msg.Width > 0 && msg.Width != m.width) || (msg.Height > 0 && msg.Height != m.height)
-		if msg.Width > 0 {
-			m.width = msg.Width
+		width, height := msg.Width, msg.Height
+		if width <= 0 {
+			width = m.width
+			if width <= 0 {
+				width = 80
+			}
 		}
-		if msg.Height > 0 {
-			m.height = msg.Height
+		if height <= 0 {
+			height = m.height
+			if height <= 0 {
+				height = 24
+			}
 		}
-		if changed {
-			return m, clearTerminal()
+
+		m.width, m.height = width, height
+
+		if width != msg.Width || height != msg.Height {
+			return m, func() tea.Msg {
+				return tea.WindowSizeMsg{Width: width, Height: height}
+			}
 		}
 		return m, nil
 	case tea.KeyPressMsg:
@@ -30,14 +41,4 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	cmd := m.stateMachine.HandleInput(msg, &m)
 	return m, cmd
-}
-
-// clearTerminal erases the real screen and the renderer's model, so the next
-// frame repaints from scratch after a resize. Clearing only one of the two
-// leaves stale content behind.
-func clearTerminal() tea.Cmd {
-	return tea.Batch(
-		tea.Raw("\x1b[2J\x1b[H"),
-		func() tea.Msg { return tea.ClearScreen() },
-	)
 }

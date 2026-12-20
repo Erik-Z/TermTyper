@@ -11,49 +11,41 @@ import (
 	"github.com/muesli/termenv"
 )
 
-func TestWindowSizeChangeClearsTerminal(t *testing.T) {
+func TestWindowSizeZeroKeepsTheLastSize(t *testing.T) {
 	m := model{width: 80, height: 24, session: &Session{}}
-	_, cmd := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 0, Height: 0})
 	if cmd == nil {
-		t.Fatal("a size change should return a clear command")
+		t.Fatal("a degenerate size should be corrected")
 	}
 
-	batch, ok := cmd().(tea.BatchMsg)
-	if !ok {
-		t.Fatal("clear command should be a batch")
-	}
-
-	sawRawClear := false
-	sawRendererClear := false
-	for _, c := range batch {
-		if c == nil {
-			continue
-		}
-		msg := c()
-		if raw, ok := msg.(tea.RawMsg); ok {
-			if strings.Contains(fmt.Sprint(raw.Msg), "\x1b[2J") {
-				sawRawClear = true
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		for _, c := range batch {
+			if c != nil {
+				msg = c()
+				break
 			}
-			continue
-		}
-		if fmt.Sprintf("%T", msg) == "tea.clearScreenMsg" {
-			sawRendererClear = true
 		}
 	}
 
-	if !sawRawClear {
-		t.Error("should clear the real terminal")
+	size, ok := msg.(tea.WindowSizeMsg)
+	if !ok {
+		t.Fatalf("correction = %T, want tea.WindowSizeMsg", msg)
 	}
-	if !sawRendererClear {
-		t.Error("should clear the renderer's model")
+	if size.Width != 80 || size.Height != 24 {
+		t.Errorf("corrected size = %dx%d, want 80x24", size.Width, size.Height)
 	}
 }
 
-func TestWindowSizeSameSizeDoesNotClear(t *testing.T) {
+func TestWindowSizeAppliesValidSize(t *testing.T) {
 	m := model{width: 80, height: 24, session: &Session{}}
-	_, cmd := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	if cmd != nil {
-		t.Error("an unchanged size should not clear the screen")
+
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	got := next.(model)
+
+	if got.width != 120 || got.height != 30 {
+		t.Errorf("size = %dx%d, want 120x30", got.width, got.height)
 	}
 }
 

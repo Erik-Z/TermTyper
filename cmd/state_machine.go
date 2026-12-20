@@ -4,7 +4,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// StateType represents all possible states in the application
 type StateType int
 
 const (
@@ -20,6 +19,8 @@ const (
 	StateSettingsUnsavedPrompt
 	StateUserSettings
 	StateReplay
+	StateProfile
+	StateTestHistory
 )
 
 type StateMachine struct {
@@ -51,6 +52,7 @@ func NewStateMachine() *StateMachine {
 				StateWordCountTest,
 				StateSettings,
 				StateUserSettings,
+				StateProfile,
 			},
 			StateTimerTest: {
 				StateResults,
@@ -79,11 +81,20 @@ func NewStateMachine() *StateMachine {
 			},
 			StateUserSettings: {
 				StateMainMenu,
+				StateProfile,
 			},
 			StateReplay: {
 				StateMainMenu,
 				StateTimerTest,
 				StateWordCountTest,
+			},
+			StateProfile: {
+				StateMainMenu,
+				StateTestHistory,
+				StateUserSettings,
+			},
+			StateTestHistory: {
+				StateProfile,
 			},
 		},
 		handlers: make(map[StateType]StateHandler),
@@ -101,12 +112,12 @@ func NewStateMachine() *StateMachine {
 	sm.handlers[StateSettingsUnsavedPrompt] = &UnsavedPromptHandler{}
 	sm.handlers[StateUserSettings] = &UserSettingsHandler{}
 	sm.handlers[StateReplay] = &ReplayHandler{}
+	sm.handlers[StateProfile] = NewProfileHandler()
+	sm.handlers[StateTestHistory] = NewTestHistoryHandler()
 
 	return sm
 }
 
-// transition moves to state to when the map allows it. Returning a handler for
-// the current state is always allowed: handlers redraw themselves and restart.
 func (sm *StateMachine) transition(to StateType) bool {
 	if to == sm.currentState {
 		return true

@@ -141,6 +141,43 @@ func TestStateMachineAllowsLogoutFromMainMenu(t *testing.T) {
 	}
 }
 
+func TestStateMachineAllowsProfileRoundTrip(t *testing.T) {
+	m := &model{}
+	sm := NewStateMachine()
+	sm.currentState = StateMainMenu
+
+	toProfile := newFakeHandler(StateProfile)
+	sm.handlers[StateMainMenu] = &fakeHandler{BaseStateHandler: NewBaseStateHandler(StateMainMenu), next: toProfile}
+	sm.HandleInput(nil, m)
+
+	if sm.GetCurrentState() != StateProfile {
+		t.Fatalf("state = %d, want StateProfile", sm.GetCurrentState())
+	}
+
+	// Both profile sub-pages must be reachable and must lead back.
+	for _, sub := range []StateType{StateTestHistory, StateUserSettings} {
+		sm.handlers[StateProfile] = &fakeHandler{BaseStateHandler: NewBaseStateHandler(StateProfile), next: newFakeHandler(sub)}
+		sm.HandleInput(nil, m)
+		if sm.GetCurrentState() != sub {
+			t.Fatalf("state = %d, want %d", sm.GetCurrentState(), sub)
+		}
+
+		sm.handlers[sub] = &fakeHandler{BaseStateHandler: NewBaseStateHandler(sub), next: newFakeHandler(StateProfile)}
+		sm.HandleInput(nil, m)
+		if sm.GetCurrentState() != StateProfile {
+			t.Fatalf("state = %d, want StateProfile (back from %d)", sm.GetCurrentState(), sub)
+		}
+	}
+
+	toMenu := newFakeHandler(StateMainMenu)
+	sm.handlers[StateProfile] = &fakeHandler{BaseStateHandler: NewBaseStateHandler(StateProfile), next: toMenu}
+	sm.HandleInput(nil, m)
+
+	if sm.GetCurrentState() != StateMainMenu {
+		t.Errorf("state = %d, want StateMainMenu", sm.GetCurrentState())
+	}
+}
+
 func TestStateMachineRender(t *testing.T) {
 	m := &model{}
 	sm := NewStateMachine()

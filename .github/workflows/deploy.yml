@@ -68,7 +68,7 @@ jobs:
           ssh -i ~/.ssh/deploy_key "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" '
             set -e
             cd /opt/termtyper
-            docker compose up -d --build
+            GIT_SHA=${{ github.sha }} docker compose up -d --build
           '
 
       - name: Verify the container is running

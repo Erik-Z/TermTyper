@@ -1,10 +1,18 @@
 services:
   termtyper:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
     container_name: termtyper
     restart: unless-stopped
     ports:
       - "22222:22222"
+    environment:
+      # The DSN is an ingest key, not a secret: it only allows sending events.
+      SENTRY_DSN: https://392df5569edf0ff8cdc671e29d740892@o4512166297927680.ingest.us.sentry.io/4512635826208768
+      SENTRY_ENVIRONMENT: production
+      SENTRY_TRACES_SAMPLE_RATE: "0.1"
     volumes:
       - termtyper-data:/app/data
 

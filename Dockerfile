@@ -3,11 +3,13 @@
 FROM golang:1.26-alpine AS build
 WORKDIR /src
 
+ARG GIT_SHA=dev
+
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/termtyper .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X termtyper/cmd.Version=$GIT_SHA" -o /out/termtyper .
 
 FROM alpine:3
 

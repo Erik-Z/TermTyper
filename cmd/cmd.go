@@ -194,6 +194,10 @@ func resolveHost(hostFlag string) (string, error) {
 // for the pty's newline translation (see columnPreservingWriter).
 func programHandler(stores database.Stores) bubbletea.ProgramHandler {
 	return func(s ssh.Session) *tea.Program {
+		defer RecoverSession()
+		finish := TraceSession(s.RemoteAddr().String())
+		defer finish()
+
 		m, opts := teaHandler(stores, s)
 		opts = append(opts, bubbletea.MakeOptions(s)...)
 		if runtime.GOOS == "windows" {

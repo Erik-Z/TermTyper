@@ -23,9 +23,11 @@ require (
 require (
 	github.com/bits-and-blooms/bitset v1.30.0 // indirect
 	github.com/charmbracelet/x/xpty v0.1.4 // indirect
+	github.com/getsentry/sentry-go v0.50.1 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
 	github.com/pires/go-proxyproto v0.16.0 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )
 
 require (

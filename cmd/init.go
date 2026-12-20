@@ -59,9 +59,7 @@ func (m model) Init() tea.Cmd {
 	return tea.Raw("\x1b[18t")
 }
 
-func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width, height int, sess *Session) model {
-	stores := database.InitDB()
-
+func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width, height int, sess *Session, stores database.Stores) model {
 	themeName := "Magenta"
 	if sess.User != nil && sess.User.Config != nil && sess.User.Config.Theme != "" {
 		themeName = sess.User.Config.Theme

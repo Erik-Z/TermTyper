@@ -9,10 +9,10 @@ type Stores struct {
 	Daily       DailyStore
 }
 
-func InitDB() Stores {
+func InitDB() (Stores, error) {
 	db, err := initUserDB()
 	if err != nil {
-		panic(err)
+		return Stores{}, err
 	}
 
 	store := NewSQLiteStore(db)
@@ -22,5 +22,5 @@ func InitDB() Stores {
 		History:     store,
 		Leaderboard: store,
 		Daily:       store,
-	}
+	}, nil
 }

@@ -19,10 +19,12 @@ import (
 	"charm.land/wish/v2/activeterm"
 	"charm.land/wish/v2/bubbletea"
 	lm "charm.land/wish/v2/logging"
+	"charm.land/wish/v2/ratelimiter"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/muesli/termenv"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+	"golang.org/x/time/rate"
 )
 
 // TODO: Use the test history to show users their progress over time. Maybe add some basic analytics, like average WPM over the past x number of tests.
@@ -111,6 +113,7 @@ var (
 				wish.WithMiddleware(
 					bubbletea.MiddlewareWithProgramHandler(programHandler(stores)),
 					activeterm.Middleware(),
+					ratelimiter.Middleware(ratelimiter.NewRateLimiter(rate.Limit(1), 3, 1024)),
 					lm.Middleware(),
 				),
 			)

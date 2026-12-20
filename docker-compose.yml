@@ -1,0 +1,12 @@
+services:
+  termtyper:
+    build: .
+    container_name: termtyper
+    restart: unless-stopped
+    ports:
+      - "22222:22222"
+    volumes:
+      - termtyper-data:/app/data
+
+volumes:
+  termtyper-data:

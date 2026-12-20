@@ -9,6 +9,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"os"
@@ -23,6 +24,7 @@ type result struct {
 	connect time.Duration
 	held    time.Duration
 	bytes   int
+	limited bool
 	err     error
 }
 
@@ -87,7 +89,6 @@ func runOne(addr string, config *ssh.ClientConfig, width, height int, hold time.
 	var counter countingWriter
 	sess.Stdout = &counter
 	sess.Stderr = &counter
-
 	stdin, err := sess.StdinPipe()
 	if err != nil {
 		res.err = err
@@ -113,21 +114,26 @@ func runOne(addr string, config *ssh.ClientConfig, width, height int, hold time.
 	time.Sleep(hold)
 	res.held = time.Since(holdStart)
 	res.bytes = counter.count
+	res.limited = counter.limited
 
 	return res
 }
 
 type countingWriter struct {
-	count int
+	count   int
+	limited bool
 }
 
 func (w *countingWriter) Write(p []byte) (int, error) {
 	w.count += len(p)
+	if bytes.Contains(p, []byte("rate limit exceeded")) {
+		w.limited = true
+	}
 	return len(p), nil
 }
 
 func report(results []result, total time.Duration, conns int) {
-	var ok, failed int
+	var ok, failed, limited int
 	var connects []time.Duration
 	var bytesTotal int
 	errCounts := map[string]int{}
@@ -138,6 +144,10 @@ func report(results []result, total time.Duration, conns int) {
 			errCounts[r.err.Error()]++
 			continue
 		}
+		if r.limited {
+			limited++
+			continue
+		}
 		ok++
 		connects = append(connects, r.connect)
 		bytesTotal += r.bytes
@@ -145,7 +155,7 @@ func report(results []result, total time.Duration, conns int) {
 
 	sort.Slice(connects, func(i, j int) bool { return connects[i] < connects[j] })
 
-	fmt.Printf("connections: %d   held: %d   failed: %d   wall: %s\n", ok, ok, failed, total.Round(time.Millisecond))
+	fmt.Printf("connections: %d served   %d rate limited   %d failed   wall: %s\n", ok, limited, failed, total.Round(time.Millisecond))
 	if len(connects) > 0 {
 		fmt.Printf("connect time: p50 %s   p95 %s   max %s\n",
 			percentile(connects, 50), percentile(connects, 95), connects[len(connects)-1])

@@ -16,12 +16,14 @@ require (
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/crypto v0.62.0
 	golang.org/x/term v0.49.0
+	golang.org/x/time v0.16.0
 	modernc.org/sqlite v1.64.0
 )
 
 require (
 	github.com/bits-and-blooms/bitset v1.30.0 // indirect
 	github.com/charmbracelet/x/xpty v0.1.4 // indirect
+	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
 	github.com/pires/go-proxyproto v0.16.0 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
 )
@@ -35,7 +37,7 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/keygen v0.5.4 // indirect
 	github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1 // indirect
-	github.com/charmbracelet/x/ansi v0.12.1 // indirect
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/conpty v0.2.0 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect
 	github.com/charmbracelet/x/exp/strings v0.1.0 // indirect

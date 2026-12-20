@@ -6,6 +6,7 @@ type Stores struct {
 	Config      ConfigStore
 	History     HistoryStore
 	Leaderboard LeaderboardStore
+	Daily       DailyStore
 }
 
 func InitDB() Stores {
@@ -20,5 +21,6 @@ func InitDB() Stores {
 		Config:      store,
 		History:     store,
 		Leaderboard: store,
+		Daily:       store,
 	}
 }

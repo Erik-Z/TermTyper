@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "tui-design": {
+      "commit": "f96dc1ba2d76b8616fdfbd275bb00b99edfc98a5",
+      "computedHash": "1c0b64977d736ccc605b42dba622dccbd83402cd731fa88f5cde33cc8a0d9b51",
+      "skillPath": "plugins/terminal/skills/tui-design/SKILL.md",
+      "source": "gfargo/skills",
+      "sourceType": "github"
+    },
+    "vhs-cli-demos": {
+      "commit": "f96dc1ba2d76b8616fdfbd275bb00b99edfc98a5",
+      "computedHash": "ea437b58cbae471d878f550f0e8f32255f6b6a19b34f0690dac98c831ce057cd",
+      "skillPath": "plugins/terminal/skills/vhs-cli-demos/SKILL.md",
+      "source": "gfargo/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

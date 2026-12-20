@@ -36,6 +36,9 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 			entries: leaderboardEntries(),
 			rank:    &database.RankedEntry{Rank: 2, LeaderboardEntry: database.LeaderboardEntry{WPM: 80, Accuracy: 95}},
 		},
+		Daily: &fakeDailyStore{
+			top: []database.DailyEntry{{Name: "Erik", WPM: 88.5, Accuracy: 97}},
+		},
 	}
 
 	menu := MainMenuHandler{
@@ -73,6 +76,10 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 		{"profile", func() string { return NewProfileHandler().Render(m) }},
 		{"test history", func() string { return NewTestHistoryHandler().Render(m) }},
 		{"leaderboard", func() string { return NewLeaderboardHandler().Render(m) }},
+		{"daily", func() string { return NewDailyHandler().Render(m) }},
+		{"daily challenge", func() string {
+			return NewDailyChallengeHandler("the quick brown fox jumps over the lazy dog").Render(m)
+		}},
 	}
 
 	for _, size := range [][2]int{{80, 24}, {120, 40}, {60, 20}} {

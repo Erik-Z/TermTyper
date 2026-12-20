@@ -46,6 +46,10 @@ func (s Screen) renderStandard(engine *typing.Engine, header, footer string) str
 	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
 
 	indentBy := uint(math.Max(0, float64(termWidth/2-averageLineLen(lines)/2)))
+	if widest := widestLineWidth(lines); int(indentBy)+widest > termWidth {
+		// Wrapping can overshoot by one word; keep the indent inside the screen.
+		indentBy = uint(math.Max(0, float64(termWidth-widest)))
+	}
 
 	screen := positionVertically(termHeight)
 	screen += indent.String(header, indentBy) + "\n\n" + indent.String(linesAroundCursor, indentBy)
@@ -260,6 +264,17 @@ func averageStringLen(strings []string) int {
 
 func averageLineLen(lines []string) int {
 	return averageStringLen(lines)
+}
+
+// widestLineWidth is the widest line in cells, ANSI stripped.
+func widestLineWidth(lines []string) int {
+	widest := 0
+	for _, line := range lines {
+		if w := len([]rune(dropAnsiCodes(line))); w > widest {
+			widest = w
+		}
+	}
+	return widest
 }
 
 func dropAnsiCodes(colored string) string {

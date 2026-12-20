@@ -22,6 +22,8 @@ const (
 	StateProfile
 	StateTestHistory
 	StateLeaderboard
+	StateDaily
+	StateDailyChallenge
 )
 
 type StateMachine struct {
@@ -55,6 +57,7 @@ func NewStateMachine() *StateMachine {
 				StateUserSettings,
 				StateProfile,
 				StateLeaderboard,
+				StateDaily,
 			},
 			StateTimerTest: {
 				StateResults,
@@ -102,6 +105,13 @@ func NewStateMachine() *StateMachine {
 			StateLeaderboard: {
 				StateMainMenu,
 			},
+			StateDaily: {
+				StateMainMenu,
+				StateDailyChallenge,
+			},
+			StateDailyChallenge: {
+				StateDaily,
+			},
 		},
 		handlers: make(map[StateType]StateHandler),
 	}
@@ -121,6 +131,8 @@ func NewStateMachine() *StateMachine {
 	sm.handlers[StateProfile] = NewProfileHandler()
 	sm.handlers[StateTestHistory] = NewTestHistoryHandler()
 	sm.handlers[StateLeaderboard] = NewLeaderboardHandler()
+	sm.handlers[StateDaily] = NewDailyHandler()
+	sm.handlers[StateDailyChallenge] = NewDailyChallengeHandler("")
 
 	return sm
 }

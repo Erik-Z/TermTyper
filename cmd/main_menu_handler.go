@@ -148,6 +148,7 @@ func (h *MainMenuHandler) Render(m *model) string {
 		}
 	}
 	const columnGap = 4
+	gridWidth := cellWidth*mainMenuColumns + columnGap*(mainMenuColumns-1)
 
 	var rows []string
 	for start := 0; start < len(h.MainMenuSelection); start += mainMenuColumns {
@@ -160,6 +161,9 @@ func (h *MainMenuHandler) Render(m *model) string {
 			cells = append(cells, cell)
 		}
 		line := strings.TrimRight(strings.Join(cells, strings.Repeat(" ", columnGap)), " ")
+		if len(cells) < mainMenuColumns {
+			line = lipgloss.PlaceHorizontal(gridWidth, lipgloss.Center, line)
+		}
 		rows = append(rows, lipgloss.NewStyle().PaddingTop(1).Render(line))
 	}
 

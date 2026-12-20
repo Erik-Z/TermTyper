@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"termtyper/database"
+	"termtyper/words"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/ssh"
 	"github.com/charmbracelet/colorprofile"
@@ -62,6 +65,58 @@ func TestInitAsksTerminalForSize(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(raw.Msg), "\x1b[18t") {
 		t.Errorf("Init should query the terminal size, got %q", raw.Msg)
+	}
+}
+
+func TestResolveColorProfile(t *testing.T) {
+	tests := []struct {
+		name     string
+		detected termenv.Profile
+		env      []string
+		want     termenv.Profile
+	}{
+		{"detected wins", termenv.ANSI256, []string{"TERM=dumb"}, termenv.ANSI256},
+		{"falls back to TERM", termenv.Ascii, []string{"TERM=xterm-256color"}, termenv.ANSI256},
+		{"falls back to COLORTERM", termenv.Ascii, []string{"TERM=xterm", "COLORTERM=truecolor"}, termenv.TrueColor},
+		{"dumb stays ascii", termenv.Ascii, []string{"TERM=dumb"}, termenv.Ascii},
+		{"honors NO_COLOR", termenv.Ascii, []string{"TERM=xterm-256color", "NO_COLOR=1"}, termenv.Ascii},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := resolveColorProfile(tt.detected, tt.env); got != tt.want {
+				t.Errorf("resolveColorProfile(%v, %v) = %v, want %v", tt.detected, tt.env, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunningTestsShowControlsHint(t *testing.T) {
+	menu := MainMenuHandler{
+		currentUser: &database.ApplicationUser{
+			Id:     0,
+			Config: &database.UserConfig{Time: 30, Words: 30},
+		},
+		timerTestWordGenerator: words.NewGenerator(),
+		wordTestWordGenerator:  words.NewGenerator(),
+	}
+	m := &model{
+		width:   80,
+		height:  24,
+		session: &Session{User: newGuestUser()},
+		styles:  testStyles(),
+	}
+
+	timerHandler := NewTimerTestHandler(menu)
+	timerHandler.timer.isRunning = true
+	if plain := dropAnsiCodes(timerHandler.Render(m)); !strings.Contains(plain, "esc to menu") {
+		t.Error("timer should keep the controls hint while running")
+	}
+
+	zenHandler := NewZenModeHandler(menu)
+	zenHandler.stopwatch.isRunning = true
+	if plain := dropAnsiCodes(zenHandler.Render(m)); !strings.Contains(plain, "esc to menu") {
+		t.Error("zen should keep the controls hint while running")
 	}
 }
 

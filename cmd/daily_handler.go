@@ -82,6 +82,7 @@ func (h *DailyHandler) Render(m *model) string {
 		user = m.session.User
 	}
 
+	canStart := false
 	switch {
 	case user == nil || user.Id <= 0 || m.stores.Daily == nil:
 		lines = append(lines, style("Sign in to compete in the daily challenge.", m.styles.toEnter))
@@ -93,6 +94,7 @@ func (h *DailyHandler) Render(m *model) string {
 		case attempt != nil:
 			lines = append(lines, style(fmt.Sprintf("You scored %.1f WPM · %.0f%% · +%d XP", attempt.WPM, attempt.Accuracy, attempt.XP), m.styles.correct))
 		default:
+			canStart = true
 			lines = append(lines, style("Press enter to start today's challenge.", m.styles.correct))
 		}
 
@@ -111,7 +113,11 @@ func (h *DailyHandler) Render(m *model) string {
 		}
 	}
 
-	lines = append(lines, "", style("enter: start · esc: back", m.styles.toEnter))
+	hint := "esc: back"
+	if canStart {
+		hint = "enter: start · esc: back"
+	}
+	lines = append(lines, "", style(hint, m.styles.toEnter))
 
 	if len(lines) > termHeight {
 		lines = lines[:termHeight]

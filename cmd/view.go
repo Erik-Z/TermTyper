@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/muesli/termenv"
 )
 
 var resultsStyle = lipgloss.NewStyle().
@@ -29,10 +30,12 @@ func (m model) View() tea.View {
 func frame(content string, width, height int, styles Styles) string {
 	inner := lipgloss.Place(width-2, height-2, lipgloss.Left, lipgloss.Top, content)
 
-	return lipgloss.NewStyle().
-		Border(lipgloss.DoubleBorder()).
-		BorderForeground(lipgloss.Color(styles.themeColor)).
-		Render(inner)
+	border := lipgloss.NewStyle().Border(lipgloss.DoubleBorder())
+	if !termenv.EnvNoColor() {
+		border = border.BorderForeground(lipgloss.Color(styles.themeColor))
+	}
+
+	return border.Render(inner)
 }
 
 func wrapWithCursor(shouldWrap bool, line string, stringStyle StringStyle) string {

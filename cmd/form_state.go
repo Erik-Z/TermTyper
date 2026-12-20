@@ -7,7 +7,7 @@ import (
 
 const (
 	minFormWidth = 10
-	maxFormWidth = 80
+	maxFormWidth = 44
 )
 
 type formState[T any] struct {

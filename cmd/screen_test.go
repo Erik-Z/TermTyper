@@ -38,6 +38,22 @@ func TestFrameFillsTheScreen(t *testing.T) {
 	}
 }
 
+func TestMistakeStyleIsNotColorOnly(t *testing.T) {
+	seq := testStyles().mistake("x").String()
+	if !regexp.MustCompile(`\x1b\[[0-9;]*4[0-9;]*m`).MatchString(seq) {
+		t.Errorf("mistake style should underline as well as color: %q", seq)
+	}
+}
+
+func TestFrameHonorsNoColor(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+
+	out := frame("x", 20, 6, testStyles())
+	if strings.Contains(out, "255;0;255") {
+		t.Error("border should not be colored when NO_COLOR is set")
+	}
+}
+
 func TestLineLimit(t *testing.T) {
 	tests := []struct {
 		name  string

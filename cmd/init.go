@@ -4,8 +4,19 @@ import (
 	"termtyper/database"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/muesli/termenv"
 )
+
+// resolveColorProfile falls back to the environment when TTY detection finds
+// no color support: pipes, multiplexers and SSH sessions still advertise their
+// capabilities through TERM/COLORTERM.
+func resolveColorProfile(detected termenv.Profile, env []string) termenv.Profile {
+	if detected != termenv.Ascii {
+		return detected
+	}
+	return termenvProfile(colorprofile.Env(env))
+}
 
 func createStyles(termProfile termenv.Profile, foregroundColor termenv.Color, themeColor string) Styles {
 	return Styles{
@@ -16,7 +27,8 @@ func createStyles(termProfile termenv.Profile, foregroundColor termenv.Color, th
 			return termenv.String(str).Foreground(foregroundColor).Faint()
 		},
 		mistake: func(str string) termenv.Style {
-			return termenv.String(str).Foreground(termProfile.Color("1"))
+			// Underline as well as red: the meaning must survive without color.
+			return termenv.String(str).Foreground(termProfile.Color("1")).Underline()
 		},
 		cursor: func(str string) termenv.Style {
 			// No reverse video: the renderer's pen persists across rows and

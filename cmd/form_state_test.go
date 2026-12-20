@@ -50,7 +50,7 @@ func TestFormStateResizesToTerminal(t *testing.T) {
 		wantMax   int
 	}{
 		{"narrow terminal", 40, 38},
-		{"wide terminal keeps huh's default", 200, maxFormWidth},
+		{"wide terminal caps at the content width", 200, maxFormWidth},
 	}
 
 	for _, tt := range tests {

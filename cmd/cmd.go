@@ -74,7 +74,7 @@ var (
 
 			p := tea.NewProgram(
 				initModel(
-					termenv.ColorProfile(),
+					resolveColorProfile(termenv.ColorProfile(), os.Environ()),
 					termenv.ForegroundColor(),
 					termWidth, termHeight,
 					&Session{

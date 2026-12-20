@@ -22,6 +22,7 @@ var (
 	leaderboardWindows    = []string{"Today", "Last 7 days", "All time"}
 )
 
+// LeaderboardHandler shows the global ranking per mode and time window.
 type LeaderboardHandler struct {
 	*BaseStateHandler
 	mode   int
@@ -51,6 +52,7 @@ func (h *LeaderboardHandler) HandleInput(msg tea.Msg, context *StateContext) (St
 	return h, nil
 }
 
+// since is the lower bound of the selected window.
 func (h *LeaderboardHandler) since() time.Time {
 	now := time.Now().UTC()
 	switch h.window {
@@ -88,30 +90,31 @@ func (h *LeaderboardHandler) Render(m *model) string {
 		}
 	}
 
-	lines := []string{
-		style("Leaderboard", styles.themeFunc),
-		"",
-		"  " + style("mode", styles.toEnter) + "    " + style("◂ "+leaderboardModeLabels[h.mode]+" ▸", styles.themeFunc),
-		"  " + style("window", styles.toEnter) + "  " + style("◂ "+leaderboardWindows[h.window]+" ▸", styles.themeFunc),
-		"  " + style("← →: mode · ↑ ↓: window · esc: back", styles.toEnter),
-		"",
+	title := style("Leaderboard", styles.themeFunc)
+	hint := style("← →: mode · ↑ ↓: window · esc: back", styles.toEnter)
+	you := h.playerLine(user, rank, styles)
+
+	selectors := []string{
+		style(fmt.Sprintf("%-6s", "mode"), styles.toEnter) + " " + style("◂ "+leaderboardModeLabels[h.mode]+" ▸", styles.themeFunc),
+		style(fmt.Sprintf("%-6s", "window"), styles.toEnter) + " " + style("◂ "+leaderboardWindows[h.window]+" ▸", styles.themeFunc),
 	}
 
+	var table []string
 	switch {
 	case err != nil:
-		lines = append(lines, style(profileTruncate(err.Error(), termWidth), styles.mistake))
+		table = append(table, style(profileTruncate(err.Error(), termWidth), styles.mistake))
 	case len(entries) == 0:
-		lines = append(lines, style("No scores in this window yet.", styles.toEnter))
+		table = append(table, style("No scores in this window yet.", styles.toEnter))
 	default:
 		nameWidth := min(leaderboardNameMax, max(termWidth-20, 6))
-		lines = append(lines, "  "+style(fmt.Sprintf("%2s  %-*s  %5s  %4s", "#", nameWidth, "player", "WPM", "ACC"), styles.toEnter))
+		table = append(table, style(fmt.Sprintf("  %2s  %-*s  %5s  %4s", "#", nameWidth, "player", "WPM", "ACC"), styles.toEnter))
 
-		rows := max(termHeight-len(lines)-3, 1) // leave room for the "you" line
+		rows := max(termHeight-10, 1)
 		for i, entry := range entries {
 			if i >= rows {
 				break
 			}
-			lines = append(lines, fmt.Sprintf("  %s  %s  %s  %s",
+			table = append(table, fmt.Sprintf("  %s  %s  %s  %s",
 				style(fmt.Sprintf("%2d", i+1), styles.themeFunc),
 				style(fmt.Sprintf("%-*s", nameWidth, profileTruncate(entry.Name, nameWidth)), styles.correct),
 				style(fmt.Sprintf("%5.1f", entry.WPM), styles.correct),
@@ -119,7 +122,39 @@ func (h *LeaderboardHandler) Render(m *model) string {
 		}
 	}
 
-	lines = append(lines, "", h.playerLine(user, rank, styles))
+	// Measure every group, then center the title, the selector pair and the
+	// hint while keeping the table flush left.
+	blockWidth := 0
+	measure := func(s string) {
+		if w := lipgloss.Width(s); w > blockWidth {
+			blockWidth = w
+		}
+	}
+	for _, s := range []string{title, hint, you} {
+		measure(s)
+	}
+	for _, s := range selectors {
+		measure(s)
+	}
+	for _, s := range table {
+		measure(s)
+	}
+
+	selectorWidth := 0
+	for _, s := range selectors {
+		if w := lipgloss.Width(s); w > selectorWidth {
+			selectorWidth = w
+		}
+	}
+	selectorShift := max((blockWidth-selectorWidth)/2, 0)
+
+	lines := []string{lipgloss.PlaceHorizontal(blockWidth, lipgloss.Center, title), ""}
+	for _, s := range selectors {
+		lines = append(lines, strings.Repeat(" ", selectorShift)+s)
+	}
+	lines = append(lines, "")
+	lines = append(lines, table...)
+	lines = append(lines, "", you, "", lipgloss.PlaceHorizontal(blockWidth, lipgloss.Center, hint))
 
 	if len(lines) > termHeight {
 		lines = lines[:termHeight]
@@ -128,6 +163,7 @@ func (h *LeaderboardHandler) Render(m *model) string {
 	return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n"))
 }
 
+// playerLine reports where the current user stands.
 func (h *LeaderboardHandler) playerLine(user *database.ApplicationUser, rank *database.RankedEntry, styles Styles) string {
 	if user == nil || user.Id <= 0 {
 		return style("Sign in to appear on the leaderboard.", styles.toEnter)

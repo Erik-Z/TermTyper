@@ -62,11 +62,8 @@ func (h *ZenModeHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 }
 
 func (h *ZenModeHandler) Render(m *model) string {
-	header := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc)
-	footer := ""
-	if !h.stopwatch.isRunning {
-		footer = style("ctrl+r to restart, esc to menu", m.styles.toEnter)
-	}
+	header := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc) + "  " + style("zen mode - type freely", m.styles.toEnter)
+	footer := style("ctrl+r to restart, esc to menu", m.styles.toEnter)
 
 	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
 }

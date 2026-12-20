@@ -79,7 +79,10 @@ func (h *ProfileHandler) renderDashboard(m *model, width, height int) string {
 	leftWidth = max(leftWidth, 1)
 	rightWidth := max(width-1-leftWidth, 1)
 
-	left := centerBlock(h.leftPane(m, user, leftWidth, height), leftWidth, height)
+	left := centerBlock(h.leftPane(m, user, leftWidth-1, height), leftWidth-1, height)
+	for i := range left {
+		left[i] = " " + left[i]
+	}
 	right := centerLines(h.navLines(styles, rightWidth), rightWidth, height)
 
 	divider := style("║", styles.themeFunc)
@@ -208,21 +211,23 @@ func (h *ProfileHandler) statsLines(report stats.Report, styles Styles, height i
 		"  best " + style(profileWPM(report.BestWPM), styles.themeFunc) +
 			" · avg " + style(profileWPM(report.AvgWPM), styles.themeFunc) +
 			" · cons " + style(profilePercent(report.Consistency), styles.themeFunc),
+		"",
 		style("Accuracy", styles.themeFunc),
 		"  avg " + style(profilePercent(report.AvgAccuracy), styles.themeFunc) +
 			" · mistakes " + style(fmt.Sprintf("%d", report.Mistakes), styles.themeFunc),
-		style("Activity", styles.themeFunc),
+		"",
+		style("Activity (all time)", styles.themeFunc),
 		"  " + style(fmt.Sprintf("%d", report.Tests), styles.themeFunc) + profileTestSuffix(report.Tests) +
 			" · " + style(profileDuration(report.TotalTime), styles.themeFunc) + " typed" +
 			" · " + style(fmt.Sprintf("%d", report.TotalWords), styles.themeFunc) + " words",
 	}
 
-	budget := height - len(lines) - 1 // the Modes header
+	budget := height - len(lines) - 2 // the blank line and the Modes header
 	if len(report.RecentWPM) > 0 {
-		budget -= 2 // Recent WPM header and sparkline
+		budget -= 3 // blank line, Recent WPM header and sparkline
 	}
 	if len(report.ByType) > 0 && budget >= 1 {
-		lines = append(lines, style("Modes", styles.themeFunc))
+		lines = append(lines, "", style("Modes (recent)", styles.themeFunc))
 
 		shown := len(report.ByType)
 		if shown > budget {
@@ -244,7 +249,7 @@ func (h *ProfileHandler) statsLines(report stats.Report, styles Styles, height i
 	}
 
 	if len(report.RecentWPM) > 0 {
-		lines = append(lines, style("Recent WPM", styles.themeFunc))
+		lines = append(lines, "", style("Recent WPM", styles.themeFunc))
 		lines = append(lines, "  "+style(profileSparkline(report.RecentWPM), styles.themeFunc))
 	}
 

@@ -65,6 +65,8 @@ func (h *PreAuthHandler) Render(m *model) string {
 	}
 
 	joined := lipgloss.JoinVertical(lipgloss.Left, append([]string{termtyper}, authMenu...)...)
+	joined = lipgloss.JoinVertical(lipgloss.Left, joined,
+		lipgloss.NewStyle().PaddingTop(1).Render(style("↑↓/jk: move · enter: select", m.styles.toEnter)))
 	s := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)
 	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, s)
 

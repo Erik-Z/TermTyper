@@ -75,10 +75,7 @@ func (h *TimerTestHandler) HandleInput(msg tea.Msg, context *StateContext) (Stat
 
 func (h *TimerTestHandler) Render(m *model) string {
 	header := style(h.timer.timer.View(), m.styles.themeFunc)
-	footer := ""
-	if !h.timer.isRunning {
-		footer = style("ctrl+r to restart, esc to menu", m.styles.toEnter)
-	}
+	footer := style("ctrl+r to restart, esc to menu", m.styles.toEnter)
 
 	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer) + "\n"
 }

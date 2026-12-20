@@ -1,16 +1,41 @@
 package cmd
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
 	"termtyper/typing"
+	"termtyper/words"
 
+	"charm.land/lipgloss/v2"
 	"github.com/muesli/termenv"
 )
 
 func testStyles() Styles {
 	return createStyles(termenv.ANSI256, termenv.ANSIWhite, "#FF00FF")
+}
+
+func TestFrameFillsTheScreen(t *testing.T) {
+	out := frame("hello", 40, 10, testStyles())
+	lines := strings.Split(out, "\n")
+
+	if len(lines) != 10 {
+		t.Fatalf("frame height = %d lines, want 10", len(lines))
+	}
+	for i, line := range lines {
+		if w := lipgloss.Width(line); w != 40 {
+			t.Errorf("line %d width = %d, want 40", i, w)
+		}
+	}
+
+	plain := dropAnsiCodes(out)
+	if !strings.Contains(plain, "hello") {
+		t.Error("frame lost the content")
+	}
+	if !strings.Contains(plain, "╔") || !strings.Contains(plain, "╝") {
+		t.Error("expected a double border")
+	}
 }
 
 func TestLineLimit(t *testing.T) {
@@ -89,6 +114,62 @@ func TestRenderTestZen(t *testing.T) {
 
 	if !strings.Contains(plain, "ZEN") || !strings.Contains(plain, "ab") {
 		t.Errorf("zen output missing content:\n%s", plain)
+	}
+}
+
+func TestEveryScreenAvoidsBackgroundEscapes(t *testing.T) {
+	m := &model{
+		width:   80,
+		height:  24,
+		session: &Session{User: newGuestUser()},
+		styles:  testStyles(),
+	}
+	menu := MainMenuHandler{
+		currentUser:            m.session.User,
+		timerTestWordGenerator: words.NewGenerator(),
+	}
+
+	h := NewTimerTestHandler(menu)
+	for _, r := range "hello there" {
+		h.engine.Apply(r, 0)
+	}
+
+	// huh's text input cursor is a reverse block baked into bubbles, so forms
+	// are out of scope here; these are the screens the app fully owns.
+	views := []string{
+		NewPreAuthHandler().Render(m),
+		NewMainMenuHandler(m.session.User, m).Render(m),
+		h.Render(m),
+		NewZenModeHandler(menu).Render(m),
+		NewSettingsHandler(m.session.User).Render(m),
+	}
+
+	bgSequence := regexp.MustCompile("\x1b\\[[0-9;]*m")
+	for _, view := range views {
+		for _, seq := range bgSequence.FindAllString(view, -1) {
+			params := strings.TrimSuffix(strings.TrimPrefix(seq, "\x1b["), "m")
+			for _, p := range strings.Split(params, ";") {
+				if p == "7" || p == "47" || p == "107" {
+					t.Errorf("view contains a background-producing SGR %q", seq)
+				}
+			}
+		}
+	}
+}
+
+func TestRenderTestLinesCloseStyles(t *testing.T) {
+	engine := typing.New([]rune(strings.Repeat("word ", 30)))
+	engine.Apply('w', 0)
+
+	out := NewScreen(80, 24, testStyles()).RenderTest(engine, "", "")
+	for i, line := range strings.Split(out, "\n") {
+		matches := sgrPattern.FindAllString(line, -1)
+		if len(matches) == 0 {
+			continue
+		}
+		if last := matches[len(matches)-1]; last != "\x1b[0m" && last != "\x1b[m" {
+			t.Errorf("line %d ends inside style %q: %q", i, last, dropAnsiCodes(line))
+		}
 	}
 }
 

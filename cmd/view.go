@@ -19,9 +19,20 @@ func (m model) View() tea.View {
 	m.session.mu.Lock()
 	defer m.session.mu.Unlock()
 
-	v := tea.NewView(m.stateMachine.Render(&m))
+	v := tea.NewView(frame(m.stateMachine.Render(&m), m.width, m.height, m.styles))
 	v.AltScreen = true
 	return v
+}
+
+// frame fits content to the screen and draws the app border around it in the
+// current theme color.
+func frame(content string, width, height int, styles Styles) string {
+	inner := lipgloss.Place(width-2, height-2, lipgloss.Left, lipgloss.Top, content)
+
+	return lipgloss.NewStyle().
+		Border(lipgloss.DoubleBorder()).
+		BorderForeground(lipgloss.Color(styles.themeColor)).
+		Render(inner)
 }
 
 func wrapWithCursor(shouldWrap bool, line string, stringStyle StringStyle) string {

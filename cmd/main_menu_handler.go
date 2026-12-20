@@ -112,9 +112,5 @@ func (h *MainMenuHandler) Render(m *model) string {
 	s := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)
 	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, s)
 
-	borderStyle := lipgloss.NewStyle().
-		Border(lipgloss.DoubleBorder()).
-		BorderForeground(lipgloss.Color("#FF00FF"))
-
-	return borderStyle.Render(centeredText)
+	return centeredText
 }

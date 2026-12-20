@@ -19,11 +19,16 @@ func createStyles(termProfile termenv.Profile, foregroundColor termenv.Color, th
 			return termenv.String(str).Foreground(termProfile.Color("1"))
 		},
 		cursor: func(str string) termenv.Style {
-			return termenv.String(str).Reverse().Bold()
+			// No reverse video: the renderer's pen persists across rows and
+			// frames, and a background-producing pen can bleed into cells it
+			// erases later (white bars at line ends). Underline has no
+			// background to leak.
+			return termenv.String(str).Underline().Bold()
 		},
 		themeFunc: func(str string) termenv.Style {
 			return termenv.String(str).Foreground(termProfile.Color(themeColor))
 		},
+		themeColor: themeColor,
 	}
 }
 

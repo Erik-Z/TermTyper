@@ -1,0 +1,86 @@
+package cmd
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"termtyper/typing"
+	"termtyper/words"
+
+	"charm.land/lipgloss/v2"
+	"github.com/muesli/termenv"
+)
+
+// TestEveryScreenFitsItsFrame renders each screen and checks that framing it
+// produces exactly the terminal size: nothing may overflow the border.
+func TestEveryScreenFitsItsFrame(t *testing.T) {
+	m := &model{
+		width:           80,
+		height:          24,
+		session:         &Session{User: newGuestUser()},
+		termProfile:     termenv.ANSI256,
+		foregroundColor: termenv.ANSIWhite,
+		styles:          testStyles(),
+	}
+	m.styles = createStyles(m.termProfile, m.foregroundColor, GetThemeColor("Magenta"))
+
+	menu := MainMenuHandler{
+		currentUser:            m.session.User,
+		timerTestWordGenerator: words.NewGenerator(),
+		wordTestWordGenerator:  words.NewGenerator(),
+	}
+	settings := NewSettingsHandler(m.session.User)
+
+	results := ResultsHandler{
+		BaseStateHandler: NewBaseStateHandler(StateResults),
+		outcome:          typing.TestOutcome{WPM: 60, Accuracy: 95},
+		wordsToEnter:     []rune("hello"),
+		mainMenu:         menu,
+		resultsSelection: []string{"Next Test", "Main Menu", "Replay"},
+		wpmChart:         NewWPMChartBubble(40, 12),
+	}
+
+	tests := []struct {
+		name string
+		view func() string
+	}{
+		{"pre-auth", func() string { return NewPreAuthHandler().Render(m) }},
+		{"login", func() string { return NewLoginHandler("").Render(m) }},
+		{"register", func() string { return NewRegisterHandler("", "", "", "", "").Render(m) }},
+		{"main menu", func() string { return NewMainMenuHandler(m.session.User, m).Render(m) }},
+		{"timer test", func() string { return NewTimerTestHandler(menu).Render(m) }},
+		{"word count test", func() string { return NewWordCountTestHandler(menu).Render(m) }},
+		{"zen mode", func() string { return NewZenModeHandler(menu).Render(m) }},
+		{"results", func() string { return results.Render(m) }},
+		{"settings", func() string { return settings.Render(m) }},
+		{"unsaved prompt", func() string { return NewUnsavedPromptHandler(settings, m.session.User, m).Render(m) }},
+		{"user settings", func() string { return NewUserSettingsHandler(m.session.User).Render(m) }},
+		{"replay", func() string { return NewReplayHandler([]rune("hello"), nil, menu, "timer").Render(m) }},
+	}
+
+	for _, size := range [][2]int{{80, 24}, {120, 40}, {60, 20}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m.width, m.height = size[0], size[1]
+
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					framed := frame(tt.view(), m.width, m.height, m.styles)
+					lines := strings.Split(framed, "\n")
+
+					if len(lines) != m.height {
+						t.Errorf("height = %d lines, want %d", len(lines), m.height)
+					}
+					for i, line := range lines {
+						if w := lipgloss.Width(line); w != m.width {
+							t.Errorf("line %d width = %d, want %d: %q", i, w, m.width, dropAnsiCodes(line))
+						}
+					}
+					if !strings.Contains(dropAnsiCodes(framed), "╔") {
+						t.Error("missing border")
+					}
+				})
+			}
+		})
+	}
+}

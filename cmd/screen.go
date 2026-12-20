@@ -148,7 +148,9 @@ func renderWordsToEnter(input, target []rune, styles Styles) string {
 	}
 	wordsToEnter := target[len(input)+1:]
 
-	return style(string(wordsToEnter), styles.toEnter)
+	// Style each rune on its own so the run never stays open across a wrapped
+	// line: trailing padding must not inherit the style.
+	return styleAll(wordsToEnter, styles.toEnter)
 }
 
 func renderCursorZenMode(styles Styles) string {
@@ -182,7 +184,25 @@ func wrapParagraph(paragraph string, lineLimit int) string {
 
 	paragraph = strings.ReplaceAll(f.String(), "💩", " ")
 
-	return paragraph
+	return closeLineStyles(paragraph)
+}
+
+var sgrPattern = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// closeLineStyles appends a reset to every line that ends inside an SGR style,
+// so padding added after the line cannot inherit that style.
+func closeLineStyles(paragraph string) string {
+	lines := strings.Split(paragraph, "\n")
+	for i, line := range lines {
+		matches := sgrPattern.FindAllString(line, -1)
+		if len(matches) == 0 {
+			continue
+		}
+		if last := matches[len(matches)-1]; last != "\x1b[0m" && last != "\x1b[m" {
+			lines[i] = line + "\x1b[0m"
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // findCursorLine returns the wrapped line the cursor is on. Cursor positions

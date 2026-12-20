@@ -1,0 +1,91 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; never cancel a deploy halfway through.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: go build ./...
+      - name: Test
+        run: go test ./...
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Sync source to the server
+        run: |
+          rsync -az --delete \
+            --exclude .git --exclude data --exclude screenshots --exclude tmp \
+            --exclude backups --exclude .agents --exclude skills-lock.json \
+            --exclude loadtest --exclude '*.png' --exclude '*.tape' \
+            -e "ssh -i ~/.ssh/deploy_key" \
+            ./ "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/termtyper/"
+
+      - name: Back up the database
+        run: |
+          ssh -i ~/.ssh/deploy_key "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" '
+            set -e
+            mkdir -p /opt/termtyper/backups
+            if docker volume inspect termtyper_termtyper-data >/dev/null 2>&1; then
+              docker run --rm \
+                -v termtyper_termtyper-data:/data \
+                -v /opt/termtyper/backups:/backup \
+                alpine sh -c "cp /data/users.db /backup/users-$(date +%Y%m%d-%H%M%S).db"
+              echo "database backed up"
+            else
+              echo "no database volume yet, nothing to back up"
+            fi
+            # Keep the 10 most recent backups.
+            ls -t /opt/termtyper/backups 2>/dev/null | tail -n +11 | while read -r f; do rm -f "/opt/termtyper/backups/$f"; done
+          '
+
+      - name: Rebuild and restart
+        run: |
+          ssh -i ~/.ssh/deploy_key "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" '
+            set -e
+            cd /opt/termtyper
+            docker compose up -d --build
+          '
+
+      - name: Verify the container is running
+        run: |
+          ssh -i ~/.ssh/deploy_key "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" '
+            set -e
+            cd /opt/termtyper
+            for i in $(seq 1 20); do
+              if [ -n "$(docker compose ps --status running --quiet)" ]; then
+                echo "container is running"
+                docker compose ps
+                docker compose logs --tail 10
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "container did not come up"
+            docker compose logs --tail 40
+            exit 1
+          '

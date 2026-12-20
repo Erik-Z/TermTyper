@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"sort"
@@ -8,6 +9,7 @@ import (
 	"termtyper/typing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/reflow/indent"
 	"github.com/muesli/reflow/wordwrap"
 )
@@ -15,9 +17,13 @@ import (
 const (
 	minLineLen = 5
 	maxLineLen = 40
+
+	// Below this the app cannot show anything usable, so it says so.
+	minScreenWidth  = 20
+	minScreenHeight = 8
 )
 
-// Screen renders the test screens for one terminal size and style set.
+// Screen renders the app for one terminal size and style set.
 type Screen struct {
 	width  int
 	height int
@@ -26,6 +32,45 @@ type Screen struct {
 
 func NewScreen(width, height int, styles Styles) Screen {
 	return Screen{width: width, height: height, styles: styles}
+}
+
+// InnerWidth is the area inside the app frame.
+func (s Screen) InnerWidth() int { return max(s.width-2, 0) }
+
+// InnerHeight is the area inside the app frame.
+func (s Screen) InnerHeight() int { return max(s.height-2, 0) }
+
+// tooSmall reports whether the terminal cannot show a usable screen.
+func (s Screen) tooSmall() bool {
+	return s.width < minScreenWidth || s.height < minScreenHeight
+}
+
+// tooSmallMessage is the honest state below the floor.
+func (s Screen) tooSmallMessage() string {
+	msg := fmt.Sprintf("Terminal too small (%dx%d)", s.width, s.height)
+	return ansi.Truncate(msg, s.InnerWidth(), "…")
+}
+
+// Place centers content in the frame interior.
+func (s Screen) Place(content string) string {
+	if s.InnerWidth() <= 0 || s.InnerHeight() <= 0 {
+		return ""
+	}
+	if s.tooSmall() {
+		content = s.tooSmallMessage()
+	}
+	return lipgloss.Place(s.InnerWidth(), s.InnerHeight(), lipgloss.Center, lipgloss.Center, content)
+}
+
+// Pad fills the frame interior with content from the top left.
+func (s Screen) Pad(content string) string {
+	if s.InnerWidth() <= 0 || s.InnerHeight() <= 0 {
+		return ""
+	}
+	if s.tooSmall() {
+		content = s.tooSmallMessage()
+	}
+	return lipgloss.Place(s.InnerWidth(), s.InnerHeight(), lipgloss.Left, lipgloss.Top, content)
 }
 
 // RenderTest renders one test screen: the paragraph with its cursor, a header
@@ -38,7 +83,7 @@ func (s Screen) RenderTest(engine *typing.Engine, header, footer string) string 
 }
 
 func (s Screen) renderStandard(engine *typing.Engine, header, footer string) string {
-	termWidth, termHeight := s.width-2, s.height-2
+	termWidth, termHeight := s.InnerWidth(), s.InnerHeight()
 
 	paragraph := renderEngineParagraph(engine, s.lineLimit(), s.styles)
 	lines := strings.Split(paragraph, "\n")
@@ -63,7 +108,7 @@ func (s Screen) renderStandard(engine *typing.Engine, header, footer string) str
 }
 
 func (s Screen) renderZen(engine *typing.Engine, header, footer string) string {
-	termWidth, termHeight := s.width-2, s.height-2
+	termHeight := s.InnerHeight()
 
 	paragraph := renderEngineZenParagraph(engine, s.lineLimit(), s.styles)
 	lines := strings.Split(paragraph, "\n")
@@ -76,7 +121,7 @@ func (s Screen) renderZen(engine *typing.Engine, header, footer string) string {
 		screen += "\n\n\n" + footer
 	}
 
-	return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center+lipgloss.Position(termHeight/2), screen)
+	return s.Place(screen)
 }
 
 // lineLimit is the paragraph width for the current terminal width.

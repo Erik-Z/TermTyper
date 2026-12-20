@@ -90,15 +90,15 @@ func (h *LoginHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHan
 }
 
 func (h *LoginHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
-	h.form.Fit(m.width)
+	screen := NewScreen(m.width, m.height, m.styles)
+	h.form.Fit(screen.InnerWidth())
 	message, _ := h.form.Message()
 	login := style("Login"+" "+message, m.styles.themeFunc)
 	login = lipgloss.NewStyle().PaddingBottom(1).Render(login)
 
 	joined := lipgloss.JoinVertical(lipgloss.Left, []string{login, h.form.View()}...)
 	s := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)
-	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, s)
+	centeredText := screen.Place(s)
 
 	return centeredText
 }
@@ -201,15 +201,15 @@ func (h *RegisterHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 }
 
 func (h *RegisterHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
-	h.form.Fit(m.width)
+	screen := NewScreen(m.width, m.height, m.styles)
+	h.form.Fit(screen.InnerWidth())
 	message, _ := h.form.Message()
 	register := style("Register"+" "+message, m.styles.themeFunc)
 	register = lipgloss.NewStyle().PaddingBottom(1).Render(register)
 
 	joined := lipgloss.JoinVertical(lipgloss.Center, []string{register, h.form.View()}...)
 	s := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)
-	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, s)
+	centeredText := screen.Place(s)
 
 	return centeredText
 }

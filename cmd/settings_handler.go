@@ -146,7 +146,7 @@ func (h *SettingsHandler) SaveAllSettings(context *StateContext) bool {
 }
 
 func (h *SettingsHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
+	screen := NewScreen(m.width, m.height, m.styles)
 	settings := style("Settings", m.styles.themeFunc)
 	settings = lipgloss.NewStyle().PaddingBottom(1).Render(settings)
 
@@ -168,7 +168,7 @@ func (h *SettingsHandler) Render(m *model) string {
 	}
 	joined = lipgloss.JoinVertical(lipgloss.Left, joined, helpText)
 	renderString := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)
-	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, renderString)
+	centeredText := screen.Place(renderString)
 
 	return centeredText
 }
@@ -377,7 +377,7 @@ func (h *UnsavedPromptHandler) HandleInput(msg tea.Msg, context *StateContext) (
 }
 
 func (h *UnsavedPromptHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
+	screen := NewScreen(m.width, m.height, m.styles)
 
 	prompt := style("You have unsaved settings. Save before exiting?", m.styles.themeFunc)
 
@@ -386,7 +386,7 @@ func (h *UnsavedPromptHandler) Render(m *model) string {
 	options := lipgloss.NewStyle().PaddingTop(1).Render(yesOption + "  " + noOption)
 
 	joined := lipgloss.JoinVertical(lipgloss.Center, prompt, options)
-	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, joined)
+	centeredText := screen.Place(joined)
 
 	return centeredText
 }

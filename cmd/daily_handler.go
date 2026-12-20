@@ -12,7 +12,6 @@ import (
 
 	"charm.land/bubbles/v2/stopwatch"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 const dailyTopLimit = 5
@@ -96,7 +95,8 @@ func (h *DailyHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHan
 }
 
 func (h *DailyHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
+	screen := NewScreen(m.width, m.height, m.styles)
+	termWidth, termHeight := screen.InnerWidth(), screen.InnerHeight()
 	if termWidth < 1 || termHeight < 1 {
 		return ""
 	}
@@ -154,7 +154,7 @@ func (h *DailyHandler) Render(m *model) string {
 	if len(lines) > termHeight {
 		lines = lines[:termHeight]
 	}
-	return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n"))
+	return screen.Place(strings.Join(lines, "\n"))
 }
 
 // formatCountdown renders a duration as HH:MM:SS.
@@ -259,7 +259,8 @@ func (h *DailyChallengeHandler) finish(context *StateContext) {
 }
 
 func (h *DailyChallengeHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
+	screen := NewScreen(m.width, m.height, m.styles)
+	termWidth, termHeight := screen.InnerWidth(), screen.InnerHeight()
 	if termWidth < 1 || termHeight < 1 {
 		return ""
 	}
@@ -274,7 +275,7 @@ func (h *DailyChallengeHandler) Render(m *model) string {
 			lines = append(lines, "", style(h.saveError, m.styles.mistake))
 		}
 		lines = append(lines, "", style("enter: back to Daily", m.styles.toEnter))
-		return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n"))
+		return screen.Place(strings.Join(lines, "\n"))
 	}
 
 	header := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc)

@@ -87,13 +87,14 @@ func (h *ProfileHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 }
 
 func (h *ProfileHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
+	screen := NewScreen(m.width, m.height, m.styles)
+	termWidth, termHeight := screen.InnerWidth(), screen.InnerHeight()
 	if termWidth < 1 || termHeight < 1 {
 		return ""
 	}
 
 	block := h.renderDashboard(m, termWidth, termHeight)
-	return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, block)
+	return screen.Place(block)
 }
 
 func (h *ProfileHandler) renderDashboard(m *model, width, height int) string {

@@ -49,7 +49,7 @@ func (h *PreAuthHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 }
 
 func (h *PreAuthHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
+	screen := NewScreen(m.width, m.height, m.styles)
 	termtyper := style("TermTyper", m.styles.themeFunc)
 	termtyper = lipgloss.NewStyle().PaddingBottom(1).Render(termtyper)
 
@@ -68,7 +68,7 @@ func (h *PreAuthHandler) Render(m *model) string {
 	joined = lipgloss.JoinVertical(lipgloss.Left, joined,
 		lipgloss.NewStyle().PaddingTop(1).Render(style("↑↓/jk: move · enter: select", m.styles.toEnter)))
 	s := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)
-	centeredText := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, s)
+	centeredText := screen.Place(s)
 
 	return centeredText
 }

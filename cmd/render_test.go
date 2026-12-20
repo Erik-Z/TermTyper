@@ -82,7 +82,7 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 		}},
 	}
 
-	for _, size := range [][2]int{{80, 24}, {120, 40}, {60, 20}} {
+	for _, size := range [][2]int{{80, 24}, {120, 40}, {60, 20}, {10, 4}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			m.width, m.height = size[0], size[1]
 

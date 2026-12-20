@@ -54,6 +54,45 @@ func TestFrameHonorsNoColor(t *testing.T) {
 	}
 }
 
+func TestPlaceShowsTooSmallState(t *testing.T) {
+	out := dropAnsiCodes(NewScreen(80, 5, testStyles()).Place("content"))
+
+	if strings.Contains(out, "content") {
+		t.Error("content should be replaced by the too-small state")
+	}
+	if !strings.Contains(out, "Terminal too small") {
+		t.Errorf("output = %q, want the too-small message", out)
+	}
+}
+
+func TestPlaceTruncatesTooSmallMessage(t *testing.T) {
+	out := NewScreen(10, 4, testStyles()).Place("content")
+	lines := strings.Split(out, "\n")
+
+	if len(lines) != 2 {
+		t.Errorf("lines = %d, want the 2 inner rows", len(lines))
+	}
+	for i, line := range lines {
+		if w := len([]rune(line)); w > 8 {
+			t.Errorf("line %d width = %d, want <= 8: %q", i, w, line)
+		}
+	}
+}
+
+func TestPlaceFillsInnerArea(t *testing.T) {
+	out := NewScreen(40, 12, testStyles()).Place("content")
+	lines := strings.Split(out, "\n")
+
+	if len(lines) != 10 {
+		t.Fatalf("lines = %d, want 10", len(lines))
+	}
+	for i, line := range lines {
+		if w := len([]rune(line)); w != 38 {
+			t.Errorf("line %d width = %d, want 38", i, w)
+		}
+	}
+}
+
 func TestLineLimit(t *testing.T) {
 	tests := []struct {
 		name  string

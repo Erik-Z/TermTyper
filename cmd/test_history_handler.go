@@ -8,7 +8,6 @@ import (
 	"termtyper/database"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 type TestHistoryHandler struct {
@@ -82,7 +81,8 @@ func (h *TestHistoryHandler) HandleInput(msg tea.Msg, context *StateContext) (St
 }
 
 func (h *TestHistoryHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
+	screen := NewScreen(m.width, m.height, m.styles)
+	termWidth, termHeight := screen.InnerWidth(), screen.InnerHeight()
 	if termWidth < 1 || termHeight < 1 {
 		return ""
 	}
@@ -90,7 +90,7 @@ func (h *TestHistoryHandler) Render(m *model) string {
 	lines := []string{style("Test History", m.styles.themeFunc)}
 	if !h.loaded {
 		lines = append(lines, "", style("loading...", m.styles.toEnter))
-		return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n"))
+		return screen.Place(strings.Join(lines, "\n"))
 	}
 
 	var user *database.ApplicationUser
@@ -99,12 +99,12 @@ func (h *TestHistoryHandler) Render(m *model) string {
 	}
 	if user == nil || user.Id <= 0 {
 		lines = append(lines, "", style("Sign in to keep a test history.", m.styles.toEnter), "", style("esc: back", m.styles.toEnter))
-		return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n"))
+		return screen.Place(strings.Join(lines, "\n"))
 	}
 
 	if h.err != nil {
 		lines = append(lines, "", style(h.err.Error(), m.styles.mistake), "", style("esc: back", m.styles.toEnter))
-		return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n"))
+		return screen.Place(strings.Join(lines, "\n"))
 	}
 
 	rows := h.pageRows(m)
@@ -128,7 +128,7 @@ func (h *TestHistoryHandler) Render(m *model) string {
 
 	lines = append(lines, "", style("esc: back", m.styles.toEnter))
 
-	return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n"))
+	return screen.Place(strings.Join(lines, "\n"))
 }
 
 func (h *TestHistoryHandler) load(m *model, user *database.ApplicationUser) ([]database.TestRecord, error) {

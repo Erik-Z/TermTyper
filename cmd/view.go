@@ -28,7 +28,7 @@ func (m model) View() tea.View {
 // frame fits content to the screen and draws the app border around it in the
 // current theme color.
 func frame(content string, width, height int, styles Styles) string {
-	inner := lipgloss.Place(width-2, height-2, lipgloss.Left, lipgloss.Top, content)
+	inner := NewScreen(width, height, styles).Pad(content)
 
 	border := lipgloss.NewStyle().Border(lipgloss.DoubleBorder())
 	if !termenv.EnvNoColor() {

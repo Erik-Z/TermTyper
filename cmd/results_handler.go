@@ -64,7 +64,7 @@ func (h *ResultsHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 }
 
 func (h *ResultsHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
+	screen := NewScreen(m.width, m.height, m.styles)
 
 	title := style("Test Results", m.styles.themeFunc)
 	title = lipgloss.NewStyle().PaddingBottom(1).Render(title)
@@ -92,7 +92,7 @@ func (h *ResultsHandler) Render(m *model) string {
 		h.wpmChart.View(),
 		menuItemsStyle.Render(resultsMenu),
 	)
-	s := lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, fullParagraph)
+	s := screen.Place(fullParagraph)
 
 	return s
 }

@@ -118,7 +118,8 @@ func (h *LeaderboardHandler) since() time.Time {
 }
 
 func (h *LeaderboardHandler) Render(m *model) string {
-	termWidth, termHeight := m.width-2, m.height-2
+	screen := NewScreen(m.width, m.height, m.styles)
+	termWidth, termHeight := screen.InnerWidth(), screen.InnerHeight()
 	if termWidth < 1 || termHeight < 1 {
 		return ""
 	}
@@ -201,7 +202,7 @@ func (h *LeaderboardHandler) Render(m *model) string {
 		lines = lines[:termHeight]
 	}
 
-	return lipgloss.Place(termWidth, termHeight, lipgloss.Center, lipgloss.Center, strings.Join(lines, "\n"))
+	return screen.Place(strings.Join(lines, "\n"))
 }
 
 // playerLine reports where the current user stands.

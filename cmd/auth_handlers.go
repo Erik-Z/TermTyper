@@ -2,7 +2,8 @@ package cmd
 
 import (
 	"fmt"
-	"net/mail"
+	"regexp"
+	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -55,7 +56,10 @@ func NewLoginHandler(errorMessage string) *LoginHandler {
 			huh.NewGroup(
 				huh.NewInput().
 					Title("Email").
-					Value(&d.email),
+					Value(&d.email).
+					Validate(func(str string) error {
+						return validateEmail(str)
+					}),
 				huh.NewInput().
 					Title("password").
 					Value(&d.password).
@@ -132,10 +136,7 @@ func buildRegisterForm(d *RegisterFormData) *huh.Form {
 				Title("Email").
 				Value(&d.email).
 				Validate(func(str string) error {
-					if _, err := mail.ParseAddress(str); err != nil {
-						return fmt.Errorf("invalid email address")
-					}
-					return nil
+					return validateEmail(str)
 				}),
 			huh.NewInput().
 				Title("Display Name (max 20 chars)").
@@ -212,4 +213,15 @@ func (h *RegisterHandler) Render(m *model) string {
 	centeredText := screen.Place(s)
 
 	return centeredText
+}
+
+var emailPattern = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@([a-zA-Z0-9\-]+\.)+[a-zA-Z]{2,}$`)
+
+// validateEmail checks the address shape the forms accept: one @, a dotted
+// domain and a real top-level domain.
+func validateEmail(email string) error {
+	if strings.Contains(email, "..") || !emailPattern.MatchString(email) {
+		return fmt.Errorf("invalid email address")
+	}
+	return nil
 }

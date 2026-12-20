@@ -58,6 +58,26 @@ func TestUpdateDisplayName(t *testing.T) {
 	}
 }
 
+func TestChangePassword(t *testing.T) {
+	store := setupTestStore(t)
+	user := createTestUser(t, store, "pw@test.com")
+
+	if err := store.ChangePassword(user.Id, "wrong-password", "newpassword123"); err != ErrInvalidPassword {
+		t.Errorf("wrong current password error = %v, want ErrInvalidPassword", err)
+	}
+
+	if err := store.ChangePassword(user.Id, "password123", "newpassword123"); err != nil {
+		t.Fatalf("ChangePassword failed: %v", err)
+	}
+
+	if _, err := store.AuthenticateUser("pw@test.com", "password123"); err == nil {
+		t.Error("the old password should stop working")
+	}
+	if _, err := store.AuthenticateUser("pw@test.com", "newpassword123"); err != nil {
+		t.Errorf("the new password should work: %v", err)
+	}
+}
+
 func TestConfigRoundTrip(t *testing.T) {
 	store := setupTestStore(t)
 	user := createTestUser(t, store, "cfg@test.com")

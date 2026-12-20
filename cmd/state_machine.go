@@ -24,6 +24,7 @@ const (
 	StateLeaderboard
 	StateDaily
 	StateDailyChallenge
+	StateChangePassword
 )
 
 type StateMachine struct {
@@ -98,8 +99,12 @@ func NewStateMachine() *StateMachine {
 				StateMainMenu,
 				StateTestHistory,
 				StateUserSettings,
+				StateChangePassword,
 			},
 			StateTestHistory: {
+				StateProfile,
+			},
+			StateChangePassword: {
 				StateProfile,
 			},
 			StateLeaderboard: {
@@ -130,6 +135,7 @@ func NewStateMachine() *StateMachine {
 	sm.handlers[StateReplay] = &ReplayHandler{}
 	sm.handlers[StateProfile] = NewProfileHandler()
 	sm.handlers[StateTestHistory] = NewTestHistoryHandler()
+	sm.handlers[StateChangePassword] = NewChangePasswordHandler()
 	sm.handlers[StateLeaderboard] = NewLeaderboardHandler()
 	sm.handlers[StateDaily] = NewDailyHandler()
 	sm.handlers[StateDailyChallenge] = NewDailyChallengeHandler("")

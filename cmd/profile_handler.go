@@ -21,7 +21,7 @@ const (
 	profileSplitRatio   = 66 // percent of the width given to the stats pane
 )
 
-var profileNavItems = []string{"Test History", "User Settings"}
+var profileNavItems = []string{"Test History", "User Settings", "Change Password"}
 
 var profileSparkBlocks = []rune{'▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'}
 
@@ -80,6 +80,8 @@ func (h *ProfileHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 				return NewTestHistoryHandler(), nil
 			case "User Settings":
 				return NewUserSettingsHandler(context.model.session.User), nil
+			case "Change Password":
+				return NewChangePasswordHandler(), nil
 			}
 		}
 	}

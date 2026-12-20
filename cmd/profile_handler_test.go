@@ -186,6 +186,7 @@ func TestProfileHandlerNavigatesToPages(t *testing.T) {
 		t.Errorf("cursor = %d, want 1", h.cursor)
 	}
 	h.HandleInput(keyPress(tea.KeyDown, ""), context)
+	h.HandleInput(keyPress(tea.KeyDown, ""), context)
 	if h.cursor != 0 {
 		t.Errorf("cursor = %d, want wrap to 0", h.cursor)
 	}
@@ -199,6 +200,12 @@ func TestProfileHandlerNavigatesToPages(t *testing.T) {
 	next, _ = h.HandleInput(keyPress(tea.KeyEnter, ""), context)
 	if next.GetStateType() != StateUserSettings {
 		t.Errorf("enter on User Settings went to state %d", next.GetStateType())
+	}
+
+	h.HandleInput(keyPress(tea.KeyDown, ""), context)
+	next, _ = h.HandleInput(keyPress(tea.KeyEnter, ""), context)
+	if next.GetStateType() != StateChangePassword {
+		t.Errorf("enter on Change Password went to state %d", next.GetStateType())
 	}
 }
 

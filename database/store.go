@@ -11,6 +11,7 @@ type UserStore interface {
 	AuthenticateUser(email, password string) (*ApplicationUser, error)
 	EmailExists(email string) (bool, error)
 	UpdateDisplayName(userID int64, displayName string) error
+	ChangePassword(userID int64, currentPassword, newPassword string) error
 }
 
 type ConfigStore interface {
@@ -129,6 +130,31 @@ func (s *SQLiteStore) EmailExists(email string) (bool, error) {
 
 func (s *SQLiteStore) UpdateDisplayName(userID int64, displayName string) error {
 	_, err := s.db.Exec("UPDATE users SET display_name = ? WHERE id = ?", displayName, userID)
+	return err
+}
+
+// ChangePassword verifies the current password before storing a freshly
+// salted hash of the new one.
+func (s *SQLiteStore) ChangePassword(userID int64, currentPassword, newPassword string) error {
+	var hashedPassword, salt string
+	err := s.db.QueryRow("SELECT password, salt FROM users WHERE id = ?", userID).Scan(&hashedPassword, &salt)
+	if err != nil {
+		return err
+	}
+	if !checkPasswordHash(currentPassword, hashedPassword, salt) {
+		return ErrInvalidPassword
+	}
+
+	newSalt, err := generateSalt()
+	if err != nil {
+		return err
+	}
+	newHash, err := hashPassword(newPassword, newSalt)
+	if err != nil {
+		return err
+	}
+
+	_, err = s.db.Exec("UPDATE users SET password = ?, salt = ? WHERE id = ?", newHash, newSalt, userID)
 	return err
 }
 

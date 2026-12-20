@@ -80,6 +80,7 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 		{"daily challenge", func() string {
 			return NewDailyChallengeHandler("the quick brown fox jumps over the lazy dog").Render(m)
 		}},
+		{"change password", func() string { return NewChangePasswordHandler().Render(m) }},
 	}
 
 	for _, size := range [][2]int{{80, 24}, {120, 40}, {60, 20}, {10, 4}} {

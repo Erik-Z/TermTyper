@@ -155,7 +155,7 @@ func TestStateMachineAllowsProfileRoundTrip(t *testing.T) {
 	}
 
 	// Both profile sub-pages must be reachable and must lead back.
-	for _, sub := range []StateType{StateTestHistory, StateUserSettings} {
+	for _, sub := range []StateType{StateTestHistory, StateUserSettings, StateChangePassword} {
 		sm.handlers[StateProfile] = &fakeHandler{BaseStateHandler: NewBaseStateHandler(StateProfile), next: newFakeHandler(sub)}
 		sm.HandleInput(nil, m)
 		if sm.GetCurrentState() != sub {

@@ -57,15 +57,6 @@ ssh -p 22222 localhost
 
 The database and SSH host key live in the `termtyper-data` volume.
 
-## Captures
-
-The screenshots and demo GIF are recorded with [VHS](https://github.com/charmbracelet/vhs):
-
-```sh
-go build -o ./tmp/app.exe .
-vhs assets/demo.tape
-```
-
 ## Stack
 
 Go, [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Lip Gloss](https://github.com/charmbracelet/lipgloss), [Wish](https://github.com/charmbracelet/wish) for SSH, SQLite, and Sentry for error reporting.

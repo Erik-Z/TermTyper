@@ -20,7 +20,12 @@ func (m model) View() tea.View {
 	m.session.mu.Lock()
 	defer m.session.mu.Unlock()
 
-	v := tea.NewView(frame(m.stateMachine.Render(&m), m.width, m.height, m.styles))
+	content := m.stateMachine.Render(&m)
+	if m.palette != nil {
+		content = m.palette.Overlay(content, &m)
+	}
+
+	v := tea.NewView(frame(content, m.width, m.height, m.styles))
 	v.AltScreen = true
 	return v
 }

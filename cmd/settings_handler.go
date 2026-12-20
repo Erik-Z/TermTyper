@@ -4,17 +4,7 @@ import (
 	"fmt"
 	"termtyper/database"
 	"termtyper/words"
-
-	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
-
-type SettingsHandler struct {
-	*BaseStateHandler
-	settingsCursor    int
-	settingSelections []TestSetting
-	saveError         string
-}
 
 type TestSetting interface {
 	render(styles Styles, cfg *database.UserConfig) string
@@ -22,6 +12,12 @@ type TestSetting interface {
 	MoveRight()
 	IsDirty(cfg *database.UserConfig) bool
 	Commit(cfg *database.UserConfig)
+
+	// The palette browses every setting as a flat list of choices.
+	Label() string
+	Choices() []string
+	Selected() int
+	Select(index int)
 }
 
 type TimerSettings struct {
@@ -47,136 +43,38 @@ type LanguageSettings struct {
 	selectionCursor int
 }
 
-func NewSettingsHandler(user *database.ApplicationUser) *SettingsHandler {
+// newSettings returns one setting per configurable option, cursors aligned
+// with the saved config.
+func newSettings(cfg *database.UserConfig) []TestSetting {
 	wordCountSelection := []int{15, 30, 45, 60}
 	timerSelection := []int{15, 30, 60, 120}
 
-	timerSettings := TimerSettings{
-		timerSelection:  timerSelection,
-		selectionCursor: findTimerIndex(user.Config, timerSelection),
-	}
-
-	wordsSettings := WordsSettings{
-		wordsSelection:  wordCountSelection,
-		selectionCursor: findWordsIndex(user.Config, wordCountSelection),
-	}
-
-	punctuationSettings := PunctuationSettings{
-		enabled: user.Config.Punctuation,
-	}
-
-	themeSettings := ThemeSettings{
-		themeIndex: GetThemeIndex(user.Config.Theme),
-	}
-
-	languageSettings := LanguageSettings{
-		languages:       words.Languages(),
-		selectionCursor: languageIndex(user.Config),
-	}
-
-	return &SettingsHandler{
-		BaseStateHandler:  NewBaseStateHandler(StateSettings),
-		settingsCursor:    0,
-		settingSelections: []TestSetting{&timerSettings, &wordsSettings, &punctuationSettings, &themeSettings, &languageSettings},
+	return []TestSetting{
+		&TimerSettings{timerSelection: timerSelection, selectionCursor: findTimerIndex(cfg, timerSelection)},
+		&WordsSettings{wordsSelection: wordCountSelection, selectionCursor: findWordsIndex(cfg, wordCountSelection)},
+		&PunctuationSettings{enabled: cfg.Punctuation},
+		&ThemeSettings{themeIndex: GetThemeIndex(cfg.Theme)},
+		&LanguageSettings{languages: words.Languages(), selectionCursor: languageIndex(cfg)},
 	}
 }
 
-func (h *SettingsHandler) HasUnsavedChanges(cfg *database.UserConfig) bool {
-	for _, setting := range h.settingSelections {
-		if setting.IsDirty(cfg) {
-			return true
-		}
-	}
-	return false
-}
-
-func (h *SettingsHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
-	newCursor := h.settingsCursor
-	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		switch msg.String() {
-		case "esc":
-			if h.HasUnsavedChanges(context.model.session.User.Config) {
-				return NewUnsavedPromptHandler(h, context.model.session.User, context.model), nil
-			}
-			return NewMainMenuHandler(context.model.session.User, context.model), nil
-
-		case "enter":
-			h.commit(context, h.settingSelections[h.settingsCursor])
-
-		case "up", "k":
-			if h.settingsCursor == 0 {
-				newCursor = len(h.settingSelections) - 1
-			} else {
-				newCursor--
-			}
-
-		case "down", "j":
-			if h.settingsCursor == len(h.settingSelections)-1 {
-				newCursor = 0
-			} else {
-				newCursor++
-			}
-
-		case "left", "h":
-			h.settingSelections[h.settingsCursor].MoveLeft()
-
-		case "right", "l":
-			h.settingSelections[h.settingsCursor].MoveRight()
-
-		}
-
-	}
-	h.settingsCursor = newCursor
-	return h, nil
-}
-
-func (h *SettingsHandler) commit(context *StateContext, settings ...TestSetting) error {
+// commitSettings applies the settings to a candidate config and persists it.
+// The session only adopts the candidate when the write succeeds, so "saved"
+// always means persisted.
+func commitSettings(context *StateContext, settings ...TestSetting) error {
 	candidate := *context.model.session.User.Config
 	for _, setting := range settings {
 		setting.Commit(&candidate)
 	}
 
 	if err := context.model.stores.Config.UpdateConfig(context.model.session.User.Id, candidate); err != nil {
-		h.saveError = "Failed to save settings: " + err.Error()
 		return err
 	}
 
 	context.model.session.User.Config = &candidate
-	h.saveError = ""
+	// A theme change should show on the next frame, not on the next screen.
+	context.model.styles = createStyles(context.model.termProfile, context.model.foregroundColor, GetThemeColor(candidate.Theme))
 	return nil
-}
-
-func (h *SettingsHandler) SaveAllSettings(context *StateContext) bool {
-	return h.commit(context, h.settingSelections...) == nil
-}
-
-func (h *SettingsHandler) Render(m *model) string {
-	screen := NewScreen(m.width, m.height, m.styles)
-	settings := style("Settings", m.styles.themeFunc)
-	settings = lipgloss.NewStyle().PaddingBottom(1).Render(settings)
-
-	menuItemsStyle := lipgloss.NewStyle().PaddingTop(1)
-	var settingSelection []string
-	for i, choice := range h.settingSelections {
-		choiceShow := choice.render(m.styles, m.session.User.Config)
-
-		choiceShow = wrapWithCursor(h.settingsCursor == i, choiceShow, m.styles.toEnter)
-		choiceShow = menuItemsStyle.Render(choiceShow)
-		settingSelection = append(settingSelection, choiceShow)
-	}
-
-	helpText := lipgloss.NewStyle().Faint(true).Render("\nenter: save, esc: exit")
-
-	joined := lipgloss.JoinVertical(lipgloss.Left, append([]string{settings}, settingSelection...)...)
-	if h.saveError != "" {
-		joined = lipgloss.JoinVertical(lipgloss.Left, joined, style(h.saveError, m.styles.mistake))
-	}
-	joined = lipgloss.JoinVertical(lipgloss.Left, joined, helpText)
-	renderString := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)
-	centeredText := screen.Place(renderString)
-
-	return centeredText
 }
 
 func (t *TimerSettings) render(styles Styles, cfg *database.UserConfig) string {
@@ -386,61 +284,60 @@ func formatSettingsDuration(seconds int) string {
 	return fmt.Sprintf("%dm%ds", minutes, remainingSeconds)
 }
 
-type UnsavedPromptHandler struct {
-	*BaseStateHandler
-	settingsHandler *SettingsHandler
-	cursor          int
-}
+func (t *TimerSettings) Label() string { return "Timer" }
 
-func NewUnsavedPromptHandler(settingsHandler *SettingsHandler, user *database.ApplicationUser, m *model) *UnsavedPromptHandler {
-	return &UnsavedPromptHandler{
-		BaseStateHandler: NewBaseStateHandler(StateSettingsUnsavedPrompt),
-		settingsHandler:  settingsHandler,
-		cursor:           0,
+func (t *TimerSettings) Choices() []string {
+	out := make([]string, len(t.timerSelection))
+	for i, seconds := range t.timerSelection {
+		out[i] = formatSettingsDuration(seconds)
 	}
+	return out
 }
 
-func (h *UnsavedPromptHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		switch msg.String() {
-		case "left", "h":
-			if h.cursor == 0 {
-				h.cursor = 1
-			} else {
-				h.cursor = 0
-			}
-		case "right", "l":
-			if h.cursor == 1 {
-				h.cursor = 0
-			} else {
-				h.cursor = 1
-			}
-		case "enter":
-			if h.cursor == 0 {
-				if !h.settingsHandler.SaveAllSettings(context) {
-					return h.settingsHandler, nil
-				}
-			}
-			return NewMainMenuHandler(context.model.session.User, context.model), nil
-		case "esc":
-			return NewMainMenuHandler(context.model.session.User, context.model), nil
-		}
+func (t *TimerSettings) Selected() int    { return t.selectionCursor }
+func (t *TimerSettings) Select(index int) { t.selectionCursor = index }
+
+func (w *WordsSettings) Label() string { return "Words" }
+
+func (w *WordsSettings) Choices() []string {
+	out := make([]string, len(w.wordsSelection))
+	for i, count := range w.wordsSelection {
+		out[i] = fmt.Sprintf("%d", count)
 	}
-	return h, nil
+	return out
 }
 
-func (h *UnsavedPromptHandler) Render(m *model) string {
-	screen := NewScreen(m.width, m.height, m.styles)
+func (w *WordsSettings) Selected() int    { return w.selectionCursor }
+func (w *WordsSettings) Select(index int) { w.selectionCursor = index }
 
-	prompt := style("You have unsaved settings. Save before exiting?", m.styles.themeFunc)
+func (p *PunctuationSettings) Label() string { return "Punctuation" }
 
-	yesOption := wrapWithCursor(h.cursor == 0, "yes", m.styles.themeFunc)
-	noOption := wrapWithCursor(h.cursor == 1, "no", m.styles.toEnter)
-	options := lipgloss.NewStyle().PaddingTop(1).Render(yesOption + "  " + noOption)
+func (p *PunctuationSettings) Choices() []string { return []string{"false", "true"} }
 
-	joined := lipgloss.JoinVertical(lipgloss.Center, prompt, options)
-	centeredText := screen.Place(joined)
-
-	return centeredText
+func (p *PunctuationSettings) Selected() int {
+	if p.enabled {
+		return 1
+	}
+	return 0
 }
+
+func (p *PunctuationSettings) Select(index int) { p.enabled = index == 1 }
+
+func (t *ThemeSettings) Label() string { return "Theme" }
+
+func (t *ThemeSettings) Choices() []string {
+	out := make([]string, len(AvailableThemes))
+	for i, theme := range AvailableThemes {
+		out[i] = theme.Name
+	}
+	return out
+}
+
+func (t *ThemeSettings) Selected() int    { return t.themeIndex }
+func (t *ThemeSettings) Select(index int) { t.themeIndex = index }
+
+func (l *LanguageSettings) Label() string { return "Language" }
+
+func (l *LanguageSettings) Choices() []string { return l.languages }
+func (l *LanguageSettings) Selected() int     { return l.selectionCursor }
+func (l *LanguageSettings) Select(index int)  { l.selectionCursor = index }

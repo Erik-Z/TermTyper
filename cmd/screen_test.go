@@ -196,7 +196,6 @@ func TestEveryScreenAvoidsBackgroundEscapes(t *testing.T) {
 		NewMainMenuHandler(m.session.User, m).Render(m),
 		h.Render(m),
 		NewZenModeHandler(menu).Render(m),
-		NewSettingsHandler(m.session.User).Render(m),
 	}
 
 	bgSequence := regexp.MustCompile("\x1b\\[[0-9;]*m")

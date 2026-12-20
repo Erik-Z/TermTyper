@@ -44,7 +44,6 @@ func NewMainMenuHandler(user *database.ApplicationUser, m *model) *MainMenuHandl
 			"Word Count",
 			"Zen",
 			"Profile",
-			"Config",
 			"Leaderboard",
 			"Daily",
 		},
@@ -106,8 +105,6 @@ func (h *MainMenuHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 				return NewZenModeHandler(*h), nil
 			case "Profile":
 				return NewProfileHandler(), nil
-			case "Config":
-				return NewSettingsHandler(context.model.session.User), nil
 			case "Leaderboard":
 				return NewLeaderboardHandler(), nil
 			case "Daily":
@@ -173,7 +170,7 @@ func (h *MainMenuHandler) Render(m *model) string {
 		rows = append(rows, lipgloss.NewStyle().PaddingTop(1).Render(line))
 	}
 
-	helpText := lipgloss.NewStyle().Faint(true).Render("\narrows or hjkl: move, enter: select, esc: logout")
+	helpText := lipgloss.NewStyle().Faint(true).Render("\narrows: move · enter: select · ;: settings · esc: logout")
 
 	joined := lipgloss.JoinVertical(lipgloss.Left, append(append([]string{termtyper}, rows...), helpText)...)
 	s := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)

@@ -15,8 +15,6 @@ const (
 	StateZenMode
 	StateWordCountTest
 	StateResults
-	StateSettings
-	StateSettingsUnsavedPrompt
 	StateUserSettings
 	StateReplay
 	StateProfile
@@ -54,7 +52,6 @@ func NewStateMachine() *StateMachine {
 				StateTimerTest,
 				StateZenMode,
 				StateWordCountTest,
-				StateSettings,
 				StateUserSettings,
 				StateProfile,
 				StateLeaderboard,
@@ -76,14 +73,6 @@ func NewStateMachine() *StateMachine {
 				StateReplay,
 				StateTimerTest,
 				StateWordCountTest,
-			},
-			StateSettings: {
-				StateMainMenu,
-				StateSettingsUnsavedPrompt,
-			},
-			StateSettingsUnsavedPrompt: {
-				StateMainMenu,
-				StateSettings,
 			},
 			StateUserSettings: {
 				StateMainMenu,
@@ -129,8 +118,6 @@ func NewStateMachine() *StateMachine {
 	sm.handlers[StateZenMode] = &ZenModeHandler{}
 	sm.handlers[StateWordCountTest] = &WordCountTestHandler{}
 	sm.handlers[StateResults] = &ResultsHandler{}
-	sm.handlers[StateSettings] = &SettingsHandler{}
-	sm.handlers[StateSettingsUnsavedPrompt] = &UnsavedPromptHandler{}
 	sm.handlers[StateUserSettings] = &UserSettingsHandler{}
 	sm.handlers[StateReplay] = &ReplayHandler{}
 	sm.handlers[StateProfile] = NewProfileHandler()

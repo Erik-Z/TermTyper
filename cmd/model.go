@@ -17,6 +17,7 @@ type model struct {
 	session         *Session
 	termProfile     termenv.Profile
 	foregroundColor termenv.Color
+	palette         *PaletteHandler
 }
 
 type State interface{}

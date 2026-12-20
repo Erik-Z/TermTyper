@@ -99,7 +99,7 @@ func TestSettingsAreDirtyAndCommit(t *testing.T) {
 	}
 }
 
-func TestSettingsCommitAdoptsOnlyOnSuccess(t *testing.T) {
+func TestCommitSettingsAdoptsOnlyOnSuccess(t *testing.T) {
 	userConfig := database.UserConfig{Time: 30, Words: 30}
 	session := &Session{User: &database.ApplicationUser{Id: 1, Config: &userConfig}}
 	store := &fakeConfigStore{}
@@ -109,31 +109,26 @@ func TestSettingsCommitAdoptsOnlyOnSuccess(t *testing.T) {
 	}
 	context := &StateContext{model: m}
 
-	handler := NewSettingsHandler(session.User)
-	handler.settingSelections[0].MoveRight() // timer: 30 -> 60
+	settings := newSettings(session.User.Config)
+	timer := settings[0]
+	timer.MoveRight() // 30s -> 60s
 
 	store.err = errors.New("db is down")
-	if err := handler.commit(context, handler.settingSelections[0]); err == nil {
+	if err := commitSettings(context, timer); err == nil {
 		t.Fatal("expected commit to fail")
 	}
 	if session.User.Config.Time != 30 {
 		t.Errorf("config changed on failed save: %d", session.User.Config.Time)
 	}
-	if handler.saveError == "" {
-		t.Error("expected an error message after a failed save")
-	}
-	if !handler.settingSelections[0].IsDirty(session.User.Config) {
+	if !timer.IsDirty(session.User.Config) {
 		t.Error("setting should stay dirty after a failed save")
 	}
 
 	store.err = nil
-	if err := handler.commit(context, handler.settingSelections[0]); err != nil {
+	if err := commitSettings(context, timer); err != nil {
 		t.Fatalf("commit failed: %v", err)
 	}
 	if session.User.Config.Time != 60 {
 		t.Errorf("config = %d, want 60", session.User.Config.Time)
-	}
-	if handler.saveError != "" {
-		t.Errorf("error message not cleared: %q", handler.saveError)
 	}
 }

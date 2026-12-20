@@ -39,6 +39,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	// The settings palette floats above whatever screen is showing.
+	if m.palette != nil {
+		closed, cmd := m.palette.HandleInput(msg, &StateContext{model: &m})
+		if closed {
+			m.palette = nil
+		}
+		return m, cmd
+	}
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == ";" && paletteAllowed(m.stateMachine.GetCurrentState()) {
+		m.palette = NewPaletteHandler(m.session.User.Config)
+		return m, m.palette.Init()
+	}
+
 	cmd := m.stateMachine.HandleInput(msg, &m)
 	return m, cmd
 }

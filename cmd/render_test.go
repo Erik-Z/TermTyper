@@ -46,7 +46,6 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 		timerTestWordGenerator: words.NewGenerator(),
 		wordTestWordGenerator:  words.NewGenerator(),
 	}
-	settings := NewSettingsHandler(m.session.User)
 
 	results := ResultsHandler{
 		BaseStateHandler: NewBaseStateHandler(StateResults),
@@ -69,8 +68,6 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 		{"word count test", func() string { return NewWordCountTestHandler(menu).Render(m) }},
 		{"zen mode", func() string { return NewZenModeHandler(menu).Render(m) }},
 		{"results", func() string { return results.Render(m) }},
-		{"settings", func() string { return settings.Render(m) }},
-		{"unsaved prompt", func() string { return NewUnsavedPromptHandler(settings, m.session.User, m).Render(m) }},
 		{"user settings", func() string { return NewUserSettingsHandler(m.session.User).Render(m) }},
 		{"replay", func() string { return NewReplayHandler([]rune("hello"), nil, menu, "timer", nil).Render(m) }},
 		{"profile", func() string { return NewProfileHandler().Render(m) }},

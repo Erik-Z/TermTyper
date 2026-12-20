@@ -65,7 +65,7 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 		{"settings", func() string { return settings.Render(m) }},
 		{"unsaved prompt", func() string { return NewUnsavedPromptHandler(settings, m.session.User, m).Render(m) }},
 		{"user settings", func() string { return NewUserSettingsHandler(m.session.User).Render(m) }},
-		{"replay", func() string { return NewReplayHandler([]rune("hello"), nil, menu, "timer").Render(m) }},
+		{"replay", func() string { return NewReplayHandler([]rune("hello"), nil, menu, "timer", nil).Render(m) }},
 		{"profile", func() string { return NewProfileHandler().Render(m) }},
 		{"test history", func() string { return NewTestHistoryHandler().Render(m) }},
 	}

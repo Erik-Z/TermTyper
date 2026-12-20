@@ -85,6 +85,7 @@ func NewStateMachine() *StateMachine {
 			},
 			StateReplay: {
 				StateMainMenu,
+				StateResults,
 				StateTimerTest,
 				StateWordCountTest,
 			},

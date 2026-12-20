@@ -73,19 +73,22 @@ func (wc *WPMChartBubble) View() string {
 
 		// Chart content
 		for x := 0; x < wc.width; x++ {
-			if x < len(wc.data) {
-				// Scale the WPM value to chart height
-				normalizedY := (wc.data[x] - min) / (max - min)
-				chartY := int(normalizedY * float64(wc.height-1))
+			// Spread every data point across the whole width: a short series
+			// repeats, a long one is sampled.
+			dataIdx := 0
+			if len(wc.data) > 1 && wc.width > 1 {
+				dataIdx = x * (len(wc.data) - 1) / (wc.width - 1)
+			}
 
-				if y == chartY {
-					result.WriteString(wc.style.Render("●")) // Data point
-				} else if y < chartY {
-					if wc.showGrid {
-						result.WriteString(wc.style.Faint(true).Render("│")) // Grid line
-					} else {
-						result.WriteString(" ")
-					}
+			// Scale the WPM value to chart height
+			normalizedY := (wc.data[dataIdx] - min) / (max - min)
+			chartY := int(normalizedY * float64(wc.height-1))
+
+			if y == chartY {
+				result.WriteString(wc.style.Render("●")) // Data point
+			} else if y < chartY {
+				if wc.showGrid {
+					result.WriteString(wc.style.Faint(true).Render("│")) // Grid line
 				} else {
 					result.WriteString(" ")
 				}

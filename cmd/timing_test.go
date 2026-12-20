@@ -146,7 +146,7 @@ func TestReplayKeyPressTiming(t *testing.T) {
 		{Key: 'o', Timestamp: 400},
 	}
 
-	handler := NewReplayHandler([]rune("hello"), record, MainMenuHandler{}, "timer")
+	handler := NewReplayHandler([]rune("hello"), record, MainMenuHandler{}, "timer", nil)
 
 	// Pretend the replay clock has already run past every recorded key.
 	handler.stopwatch.startTime = time.Now().Add(-500 * time.Millisecond)

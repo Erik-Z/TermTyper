@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"termtyper/stats"
 	"termtyper/typing"
 
 	tea "charm.land/bubbletea/v2"
@@ -40,7 +41,7 @@ func (h *ResultsHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 			case "Main Menu":
 				return NewMainMenuHandler(context.model.session.User, context.model), nil
 			case "Replay":
-				return NewReplayHandler(h.wordsToEnter, h.testRecord, h.mainMenu, h.testType), nil
+				return NewReplayHandler(h.wordsToEnter, h.testRecord, h.mainMenu, h.testType, h), nil
 			}
 
 		case "left", "h":
@@ -71,6 +72,7 @@ func (h *ResultsHandler) Render(m *model) string {
 	content := []string{
 		fmt.Sprintf("WPM: %d", int(h.outcome.WPM)),
 		fmt.Sprintf("Accuracy: %.1f%%", h.outcome.Accuracy),
+		fmt.Sprintf("XP: +%d", stats.XPForTest(h.outcome.WPM, h.outcome.Accuracy)),
 	}
 
 	var menuItems []string

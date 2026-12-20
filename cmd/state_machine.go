@@ -160,10 +160,13 @@ func (sm *StateMachine) HandleInput(msg tea.Msg, m *model) tea.Cmd {
 		model: m,
 	})
 
-	if newHandler != nil {
+	if newHandler != nil && newHandler != handler {
 		next := newHandler.GetStateType()
 		if sm.transition(next) {
 			sm.handlers[next] = newHandler
+			if enterable, ok := newHandler.(Enterable); ok {
+				cmd = tea.Batch(cmd, enterable.OnEnter(&StateContext{model: m}))
+			}
 		}
 	}
 

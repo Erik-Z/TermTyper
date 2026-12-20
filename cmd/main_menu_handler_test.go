@@ -240,6 +240,7 @@ func TestMainMenuShowsLevelFromLifetimeStats(t *testing.T) {
 	}
 
 	h := NewMainMenuHandler(user, m)
+	h.OnEnter(&StateContext{model: m})
 
 	if h.level != 3 {
 		t.Errorf("level = %d, want 3", h.level)

@@ -29,10 +29,39 @@ var profileSparkBlocks = []rune{'▁', '▂', '▃', '▄', '▅', '▆', '▇',
 type ProfileHandler struct {
 	*BaseStateHandler
 	cursor int
+	report stats.Report
+	loaded bool
+	err    error
 }
 
 func NewProfileHandler() *ProfileHandler {
 	return &ProfileHandler{BaseStateHandler: NewBaseStateHandler(StateProfile)}
+}
+
+// OnEnter loads the analytics once, when the screen is installed.
+func (h *ProfileHandler) OnEnter(context *StateContext) tea.Cmd {
+	h.loaded = false
+	h.err = nil
+
+	m := context.model
+	var user *database.ApplicationUser
+	if m.session != nil {
+		user = m.session.User
+	}
+	if user == nil || user.Id <= 0 {
+		h.loaded = true
+		return nil
+	}
+
+	records, lifetime, err := h.load(m, user)
+	if err != nil {
+		h.err = err
+		h.loaded = true
+		return nil
+	}
+	h.report = stats.FromHistory(records).WithLifetime(lifetime)
+	h.loaded = true
+	return nil
 }
 
 func (h *ProfileHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
@@ -126,18 +155,16 @@ func (h *ProfileHandler) leftPane(m *model, user *database.ApplicationUser, widt
 	switch {
 	case user == nil || user.Id <= 0:
 		lines = append(lines, "", style("Sign in to track your analytics.", styles.toEnter))
+	case h.err != nil:
+		lines = append(lines, "", style(h.err.Error(), styles.mistake))
+	case !h.loaded:
+		lines = append(lines, "", style("loading...", styles.toEnter))
 	default:
-		records, lifetime, err := h.load(m, user)
-		if err != nil {
-			lines = append(lines, "", style(err.Error(), styles.mistake))
-			break
-		}
-		report := stats.FromHistory(records).WithLifetime(lifetime)
-		lines = append(lines, profileLevelLine(report.Level, styles, width))
-		if report.Tests == 0 {
+		lines = append(lines, profileLevelLine(h.report.Level, styles, width))
+		if h.report.Tests == 0 {
 			lines = append(lines, "", style("No tests yet. Finish a test to see your analytics.", styles.toEnter))
 		} else {
-			lines = append(lines, h.statsLines(report, styles, height)...)
+			lines = append(lines, h.statsLines(h.report, styles, height)...)
 		}
 	}
 

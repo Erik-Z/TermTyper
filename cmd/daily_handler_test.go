@@ -79,7 +79,11 @@ func TestDailyRendersHub(t *testing.T) {
 	store := &fakeDailyStore{
 		top: []database.DailyEntry{{Name: "Erik", WPM: 88.5, Accuracy: 97}},
 	}
-	plain := dropAnsiCodes(NewDailyHandler().Render(dailyTestModel(80, 24, profileTestUser(), store)))
+	m := dailyTestModel(80, 24, profileTestUser(), store)
+	h := NewDailyHandler()
+	h.OnEnter(&StateContext{model: m})
+
+	plain := dropAnsiCodes(h.Render(m))
 
 	for _, want := range []string{"Daily Challenge", "Next challenge in", "Press enter to start", "Yesterday's top", "Erik", "88.5"} {
 		if !strings.Contains(plain, want) {
@@ -94,7 +98,11 @@ func TestDailyShowsTodayAttempt(t *testing.T) {
 		today: {Day: today, WPM: 72.4, Accuracy: 96, XP: 69},
 	}}
 
-	plain := dropAnsiCodes(NewDailyHandler().Render(dailyTestModel(80, 24, profileTestUser(), store)))
+	m := dailyTestModel(80, 24, profileTestUser(), store)
+	h := NewDailyHandler()
+	h.OnEnter(&StateContext{model: m})
+
+	plain := dropAnsiCodes(h.Render(m))
 
 	if !strings.Contains(plain, "You scored 72.4 WPM") || !strings.Contains(plain, "+69 XP") {
 		t.Errorf("output missing the attempt:\n%s", plain)
@@ -136,6 +144,7 @@ func TestDailyEnterBlockedAfterAttempt(t *testing.T) {
 		attempts: map[int64]*database.DailyEntry{today: {Day: today}},
 	})
 	h := NewDailyHandler()
+	h.OnEnter(&StateContext{model: m})
 
 	next, _ := h.HandleInput(keyPress(tea.KeyEnter, ""), &StateContext{model: m})
 	if next != h {

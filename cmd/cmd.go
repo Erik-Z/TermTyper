@@ -24,6 +24,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
+
 // TODO: Use the test history to show users their progress over time. Maybe add some basic analytics, like average WPM over the past x number of tests.
 // TODO: Add a really good readme.md with screenshots, gifs, and maybe even a demo video. The readme should also include instructions on how to use the software.
 

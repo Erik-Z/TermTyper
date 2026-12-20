@@ -13,6 +13,13 @@ type StateHandler interface {
 	GetStateType() StateType
 }
 
+// Enterable is implemented by handlers that need to prepare when the machine
+// installs them: load data, start ticks, reset a page. The returned command is
+// batched with the transition's own command.
+type Enterable interface {
+	OnEnter(context *StateContext) tea.Cmd
+}
+
 type StateContext struct {
 	model *model
 }

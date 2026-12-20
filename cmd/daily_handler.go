@@ -27,6 +27,10 @@ func dailyTick() tea.Cmd {
 // yesterday's top results.
 type DailyHandler struct {
 	*BaseStateHandler
+	attempt *database.DailyEntry
+	top     []database.DailyEntry
+	loaded  bool
+	err     error
 }
 
 func NewDailyHandler() *DailyHandler {
@@ -35,6 +39,38 @@ func NewDailyHandler() *DailyHandler {
 
 // Init starts the countdown clock.
 func (h *DailyHandler) Init() tea.Cmd { return dailyTick() }
+
+// OnEnter loads today's attempt and yesterday's top once.
+func (h *DailyHandler) OnEnter(context *StateContext) tea.Cmd {
+	h.loaded = false
+	h.err = nil
+	h.attempt = nil
+	h.top = nil
+
+	m := context.model
+	var user *database.ApplicationUser
+	if m.session != nil {
+		user = m.session.User
+	}
+	if user == nil || user.Id <= 0 || m.stores.Daily == nil {
+		h.loaded = true
+		return nil
+	}
+
+	day := challenge.DayIndex(time.Now())
+	attempt, err := m.stores.Daily.DailyAttempt(user.Id, day)
+	if err != nil {
+		h.err = err
+		h.loaded = true
+		return nil
+	}
+	h.attempt = attempt
+	if top, err := m.stores.Daily.DailyTop(day-1, dailyTopLimit); err == nil {
+		h.top = top
+	}
+	h.loaded = true
+	return nil
+}
 
 func (h *DailyHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -50,8 +86,7 @@ func (h *DailyHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHan
 			if user == nil || user.Id <= 0 || context.model.stores.Daily == nil {
 				return h, nil
 			}
-			day := challenge.DayIndex(time.Now())
-			if attempt, err := context.model.stores.Daily.DailyAttempt(user.Id, day); err != nil || attempt != nil {
+			if h.err != nil || h.attempt != nil {
 				return h, nil
 			}
 			return NewDailyChallengeHandler(challenge.ForDay(time.Now())), nil
@@ -67,7 +102,6 @@ func (h *DailyHandler) Render(m *model) string {
 	}
 
 	now := time.Now()
-	day := challenge.DayIndex(now)
 
 	lines := []string{
 		style("Daily Challenge", m.styles.themeFunc),
@@ -84,32 +118,30 @@ func (h *DailyHandler) Render(m *model) string {
 
 	canStart := false
 	switch {
-	case user == nil || user.Id <= 0 || m.stores.Daily == nil:
+	case user == nil || user.Id <= 0:
 		lines = append(lines, style("Sign in to compete in the daily challenge.", m.styles.toEnter))
+	case h.err != nil:
+		lines = append(lines, style(h.err.Error(), m.styles.mistake))
+	case h.attempt != nil:
+		lines = append(lines, style(fmt.Sprintf("You scored %.1f WPM · %.0f%% · +%d XP", h.attempt.WPM, h.attempt.Accuracy, h.attempt.XP), m.styles.correct))
+	case !h.loaded:
+		lines = append(lines, style("loading...", m.styles.toEnter))
 	default:
-		attempt, err := m.stores.Daily.DailyAttempt(user.Id, day)
-		switch {
-		case err != nil:
-			lines = append(lines, style(err.Error(), m.styles.mistake))
-		case attempt != nil:
-			lines = append(lines, style(fmt.Sprintf("You scored %.1f WPM · %.0f%% · +%d XP", attempt.WPM, attempt.Accuracy, attempt.XP), m.styles.correct))
-		default:
-			canStart = true
-			lines = append(lines, style("Press enter to start today's challenge.", m.styles.correct))
-		}
+		canStart = true
+		lines = append(lines, style("Press enter to start today's challenge.", m.styles.correct))
+	}
 
-		if top, err := m.stores.Daily.DailyTop(day-1, dailyTopLimit); err == nil {
-			lines = append(lines, "", style("Yesterday's top", m.styles.themeFunc))
-			if len(top) == 0 {
-				lines = append(lines, style("  no results", m.styles.toEnter))
-			}
-			for i, entry := range top {
-				lines = append(lines, fmt.Sprintf("  %d  %s  %5.1f  %3.0f%%",
-					i+1,
-					style(profileTruncate(entry.Name, 20), m.styles.correct),
-					entry.WPM,
-					entry.Accuracy))
-			}
+	if user != nil && user.Id > 0 {
+		lines = append(lines, "", style("Yesterday's top", m.styles.themeFunc))
+		if len(h.top) == 0 {
+			lines = append(lines, style("  no results", m.styles.toEnter))
+		}
+		for i, entry := range h.top {
+			lines = append(lines, fmt.Sprintf("  %d  %s  %5.1f  %3.0f%%",
+				i+1,
+				style(profileTruncate(entry.Name, 20), m.styles.correct),
+				entry.WPM,
+				entry.Accuracy))
 		}
 	}
 

@@ -86,7 +86,7 @@ func assertProfileFits(t *testing.T, out string, m *model) {
 func TestProfileHandlerRendersAnalytics(t *testing.T) {
 	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
 
-	out := NewProfileHandler().Render(m)
+	out := enterProfile(m).Render(m)
 	plain := dropAnsiCodes(out)
 
 	for _, want := range []string{"Profile", "Erik", "Level", "XP", "WPM", "words", "timer", "zen", "Recent WPM", "esc: back"} {
@@ -110,7 +110,7 @@ func TestProfileHandlerFitsScreen(t *testing.T) {
 		t.Run(size.name, func(t *testing.T) {
 			m := profileTestModel(size.width, size.height, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
 
-			out := NewProfileHandler().Render(m)
+			out := enterProfile(m).Render(m)
 			plain := dropAnsiCodes(out)
 
 			wants := []string{"Level", "WPM", "Test History", "User Settings"}
@@ -130,7 +130,7 @@ func TestProfileHandlerFitsScreen(t *testing.T) {
 func TestProfileHandlerGuestAsksToSignIn(t *testing.T) {
 	m := profileTestModel(80, 24, newGuestUser(), nil)
 
-	out := NewProfileHandler().Render(m)
+	out := enterProfile(m).Render(m)
 	plain := strings.ToLower(dropAnsiCodes(out))
 
 	if !strings.Contains(plain, "sign in") {
@@ -143,7 +143,7 @@ func TestProfileHandlerShowsHistoryError(t *testing.T) {
 	store := &profileFakeHistoryStore{err: errors.New("history unavailable")}
 	m := profileTestModel(80, 24, profileTestUser(), store)
 
-	out := NewProfileHandler().Render(m)
+	out := enterProfile(m).Render(m)
 	plain := dropAnsiCodes(out)
 
 	if !strings.Contains(plain, "history unavailable") {
@@ -163,6 +163,13 @@ func TestProfileHandlerEscReturnsToMainMenu(t *testing.T) {
 	if next.GetStateType() != StateMainMenu {
 		t.Errorf("esc moved to state %d, want StateMainMenu", next.GetStateType())
 	}
+}
+
+// enterProfile loads the screen's data like the state machine does.
+func enterProfile(m *model) *ProfileHandler {
+	h := NewProfileHandler()
+	h.OnEnter(&StateContext{model: m})
+	return h
 }
 
 func TestProfileHandlerNavigatesToPages(t *testing.T) {
@@ -198,7 +205,7 @@ func TestProfileHandlerNavigatesToPages(t *testing.T) {
 func TestProfileHandlerRendersNavPane(t *testing.T) {
 	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
 
-	plain := dropAnsiCodes(NewProfileHandler().Render(m))
+	plain := dropAnsiCodes(enterProfile(m).Render(m))
 
 	for _, want := range []string{"Test History", "User Settings", "enter: open"} {
 		if !strings.Contains(plain, want) {

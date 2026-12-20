@@ -37,13 +37,6 @@ func NewMainMenuHandler(user *database.ApplicationUser, m *model) *MainMenuHandl
 	wordGen := words.NewGenerator()
 	wordGen.Punctuation = user.Config.Punctuation
 
-	level := 0
-	if user.Id > 0 && m.stores.History != nil {
-		if lifetime, err := m.stores.History.LifetimeStats(user.Id); err == nil && lifetime.Tests > 0 {
-			level = stats.LevelForXP(lifetime.XP).Number
-		}
-	}
-
 	return &MainMenuHandler{
 		BaseStateHandler: NewBaseStateHandler(StateMainMenu),
 		MainMenuSelection: []string{
@@ -57,10 +50,23 @@ func NewMainMenuHandler(user *database.ApplicationUser, m *model) *MainMenuHandl
 		},
 		currentUser:            user,
 		cursor:                 0,
-		level:                  level,
 		timerTestWordGenerator: timerGen,
 		wordTestWordGenerator:  wordGen,
 	}
+}
+
+// OnEnter looks up the player's level from their lifetime counters. Guests and
+// failed lookups simply leave the level out.
+func (h *MainMenuHandler) OnEnter(context *StateContext) tea.Cmd {
+	h.level = 0
+	user := h.currentUser
+	if user == nil || user.Id <= 0 || context.model.stores.History == nil {
+		return nil
+	}
+	if lifetime, err := context.model.stores.History.LifetimeStats(user.Id); err == nil && lifetime.Tests > 0 {
+		h.level = stats.LevelForXP(lifetime.XP).Number
+	}
+	return nil
 }
 
 func (h *MainMenuHandler) moveCursor(rowDelta, columnDelta int) {

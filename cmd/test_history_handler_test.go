@@ -28,6 +28,7 @@ func historyTestRecords(n int) []database.TestRecord {
 func TestTestHistoryPages(t *testing.T) {
 	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{records: historyTestRecords(30)})
 	h := NewTestHistoryHandler()
+	h.OnEnter(&StateContext{model: m})
 	context := &StateContext{model: m}
 
 	first := dropAnsiCodes(h.Render(m))
@@ -63,6 +64,12 @@ func TestTestHistoryPages(t *testing.T) {
 	}
 }
 
+func enterHistory(m *model) *TestHistoryHandler {
+	h := NewTestHistoryHandler()
+	h.OnEnter(&StateContext{model: m})
+	return h
+}
+
 func TestTestHistoryEscReturnsToProfile(t *testing.T) {
 	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{})
 
@@ -75,12 +82,12 @@ func TestTestHistoryEscReturnsToProfile(t *testing.T) {
 
 func TestTestHistoryGuestAndError(t *testing.T) {
 	guest := profileTestModel(80, 24, newGuestUser(), nil)
-	if plain := dropAnsiCodes(NewTestHistoryHandler().Render(guest)); !strings.Contains(strings.ToLower(plain), "sign in") {
+	if plain := dropAnsiCodes(enterHistory(guest).Render(guest)); !strings.Contains(strings.ToLower(plain), "sign in") {
 		t.Errorf("guest view should ask to sign in:\n%s", plain)
 	}
 
 	failing := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{err: errors.New("history unavailable")})
-	plain := dropAnsiCodes(NewTestHistoryHandler().Render(failing))
+	plain := dropAnsiCodes(enterHistory(failing).Render(failing))
 	if !strings.Contains(plain, "history unavailable") {
 		t.Errorf("error view missing the message:\n%s", plain)
 	}

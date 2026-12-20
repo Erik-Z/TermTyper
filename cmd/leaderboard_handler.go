@@ -25,28 +25,80 @@ var (
 // LeaderboardHandler shows the global ranking per mode and time window.
 type LeaderboardHandler struct {
 	*BaseStateHandler
-	mode   int
-	window int
+	mode    int
+	window  int
+	entries []database.LeaderboardEntry
+	rank    *database.RankedEntry
+	loaded  bool
+	err     error
 }
 
 func NewLeaderboardHandler() *LeaderboardHandler {
 	return &LeaderboardHandler{BaseStateHandler: NewBaseStateHandler(StateLeaderboard)}
 }
 
+// leaderboardDataMsg carries the result of an asynchronous board load.
+type leaderboardDataMsg struct {
+	entries []database.LeaderboardEntry
+	rank    *database.RankedEntry
+	err     error
+}
+
+// OnEnter loads the board asynchronously; the data arrives as a message.
+func (h *LeaderboardHandler) OnEnter(context *StateContext) tea.Cmd {
+	h.loaded = false
+	h.entries = nil
+	h.rank = nil
+	h.err = nil
+
+	store := context.model.stores.Leaderboard
+	if store == nil {
+		h.loaded = true
+		return nil
+	}
+
+	testType, since := leaderboardModes[h.mode], h.since()
+	var userID int64
+	if context.model.session != nil && context.model.session.User != nil {
+		userID = context.model.session.User.Id
+	}
+
+	return func() tea.Msg {
+		entries, err := store.Leaderboard(testType, since, leaderboardLimit)
+		if err != nil {
+			return leaderboardDataMsg{err: err}
+		}
+		var rank *database.RankedEntry
+		if userID > 0 {
+			rank, err = store.PlayerRank(testType, since, userID)
+		}
+		return leaderboardDataMsg{entries: entries, rank: rank, err: err}
+	}
+}
+
 func (h *LeaderboardHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
 	switch msg := msg.(type) {
+	case leaderboardDataMsg:
+		h.entries, h.rank, h.err = msg.entries, msg.rank, msg.err
+		h.loaded = true
+		return h, nil
+
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "esc":
 			return NewMainMenuHandler(context.model.session.User, context.model), nil
 		case "left", "h":
 			h.mode = (h.mode - 1 + len(leaderboardModes)) % len(leaderboardModes)
+			return h, h.OnEnter(context)
 		case "right", "l":
 			h.mode = (h.mode + 1) % len(leaderboardModes)
+			return h, h.OnEnter(context)
 		case "up", "k":
 			h.window = (h.window - 1 + len(leaderboardWindows)) % len(leaderboardWindows)
+			return h, h.OnEnter(context)
 		case "down", "j":
 			h.window = (h.window + 1) % len(leaderboardWindows)
+			return h, h.OnEnter(context)
 		}
 	}
 	return h, nil
@@ -77,22 +129,9 @@ func (h *LeaderboardHandler) Render(m *model) string {
 	}
 
 	styles := m.styles
-	testType := leaderboardModes[h.mode]
-	since := h.since()
-
-	var entries []database.LeaderboardEntry
-	var rank *database.RankedEntry
-	var err error
-	if m.stores.Leaderboard != nil {
-		entries, err = m.stores.Leaderboard.Leaderboard(testType, since, leaderboardLimit)
-		if err == nil && user != nil && user.Id > 0 {
-			rank, err = m.stores.Leaderboard.PlayerRank(testType, since, user.Id)
-		}
-	}
-
 	title := style("Leaderboard", styles.themeFunc)
 	hint := style("← →: mode · ↑ ↓: window · esc: back", styles.toEnter)
-	you := h.playerLine(user, rank, styles)
+	you := h.playerLine(user, h.rank, styles)
 
 	selectors := []string{
 		style(fmt.Sprintf("%-6s", "mode"), styles.toEnter) + " " + style("◂ "+leaderboardModeLabels[h.mode]+" ▸", styles.themeFunc),
@@ -101,16 +140,18 @@ func (h *LeaderboardHandler) Render(m *model) string {
 
 	var table []string
 	switch {
-	case err != nil:
-		table = append(table, style(profileTruncate(err.Error(), termWidth), styles.mistake))
-	case len(entries) == 0:
+	case !h.loaded:
+		table = append(table, style("loading...", styles.toEnter))
+	case h.err != nil:
+		table = append(table, style(profileTruncate(h.err.Error(), termWidth), styles.mistake))
+	case len(h.entries) == 0:
 		table = append(table, style("No scores in this window yet.", styles.toEnter))
 	default:
 		nameWidth := min(leaderboardNameMax, max(termWidth-20, 6))
 		table = append(table, style(fmt.Sprintf("  %2s  %-*s  %5s  %4s", "#", nameWidth, "player", "WPM", "ACC"), styles.toEnter))
 
 		rows := max(termHeight-10, 1)
-		for i, entry := range entries {
+		for i, entry := range h.entries {
 			if i >= rows {
 				break
 			}

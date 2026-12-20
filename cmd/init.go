@@ -66,7 +66,6 @@ func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width
 		styles:          createStyles(termProfile, foregroundColor, themeColor),
 	}
 
-	// Initialize state machine with pre-authentication state
 	m.stateMachine = NewStateMachine()
 
 	return m

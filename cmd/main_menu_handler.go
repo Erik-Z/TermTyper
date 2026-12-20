@@ -11,7 +11,6 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// mainMenuColumns is the number of items shown per row in the main menu grid.
 const mainMenuColumns = 2
 
 type MainMenuHandler struct {
@@ -25,7 +24,6 @@ type MainMenuHandler struct {
 }
 
 func NewMainMenuHandler(user *database.ApplicationUser, m *model) *MainMenuHandler {
-	// Update model styles with user's theme preference
 	themeName := user.Config.Theme
 	if themeName == "" {
 		themeName = "Magenta"
@@ -39,8 +37,6 @@ func NewMainMenuHandler(user *database.ApplicationUser, m *model) *MainMenuHandl
 	wordGen := words.NewGenerator()
 	wordGen.Punctuation = user.Config.Punctuation
 
-	// Registered users get their level from their lifetime counters. Guests
-	// and failed lookups simply leave the level out.
 	level := 0
 	if user.Id > 0 && m.stores.History != nil {
 		if lifetime, err := m.stores.History.LifetimeStats(user.Id); err == nil && lifetime.Tests > 0 {
@@ -66,7 +62,6 @@ func NewMainMenuHandler(user *database.ApplicationUser, m *model) *MainMenuHandl
 	}
 }
 
-// moveCursor walks the grid by whole rows and columns, wrapping at every edge.
 func (h *MainMenuHandler) moveCursor(rowDelta, columnDelta int) {
 	itemCount := len(h.MainMenuSelection)
 	if itemCount == 0 {
@@ -82,7 +77,6 @@ func (h *MainMenuHandler) moveCursor(rowDelta, columnDelta int) {
 
 	next := row*mainMenuColumns + column
 	if next >= itemCount {
-		// The last row can be short: fall back to its first item.
 		next = row * mainMenuColumns
 	}
 	h.cursor = next
@@ -143,8 +137,6 @@ func (h *MainMenuHandler) Render(m *model) string {
 	termtyper := style(title, m.styles.themeFunc)
 	termtyper = lipgloss.NewStyle().PaddingBottom(1).Render(termtyper)
 
-	// Every cell is as wide as the widest item plus its cursor markers, so the
-	// two columns line up whatever the selection is.
 	cellWidth := 0
 	for _, choice := range h.MainMenuSelection {
 		if width := lipgloss.Width(choice) + 4; width > cellWidth { // 4 = "> " and " <"

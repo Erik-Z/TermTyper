@@ -13,12 +13,10 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// keyPress builds a key press the way bubbletea delivers one.
 func keyPress(code rune, text string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: code, Text: text}
 }
 
-// newTestMainMenu returns a main menu for a guest in an 80x24 terminal.
 func newTestMainMenu(t *testing.T) (*MainMenuHandler, *model) {
 	t.Helper()
 
@@ -185,7 +183,6 @@ func TestMainMenuColumnsAlign(t *testing.T) {
 		t.Fatalf("found %d menu rows, want 3", len(menuRows))
 	}
 
-	// The second column starts at the same offset on every row that has one.
 	wantColumn := strings.Index(menuRows[0], "Word Count")
 	for i, row := range menuRows {
 		var second string
@@ -283,7 +280,6 @@ func TestMainMenuOmitsLevelWithoutHistory(t *testing.T) {
 	}
 }
 
-// typeName names a handler's concrete type for failure messages.
 func typeName(h StateHandler) string {
 	return strings.TrimPrefix(fmt.Sprintf("%T", h), "*cmd.")
 }

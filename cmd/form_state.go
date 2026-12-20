@@ -46,9 +46,6 @@ func (f *formState[T]) Update(msg tea.Msg) (done bool, cmd tea.Cmd) {
 	return f.form.State == huh.StateCompleted, tea.Batch(commands...)
 }
 
-// Fit sizes the form to the terminal. huh defaults to 80 columns and never
-// shrinks on its own, which wraps and garbles anything narrower. Call it before
-// rendering; it only does work when the width changed.
 func (f *formState[T]) Fit(termWidth int) {
 	if f.width == termWidth {
 		return

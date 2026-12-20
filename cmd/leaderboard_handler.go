@@ -51,7 +51,6 @@ func (h *LeaderboardHandler) HandleInput(msg tea.Msg, context *StateContext) (St
 	return h, nil
 }
 
-// since is the lower bound of the selected window.
 func (h *LeaderboardHandler) since() time.Time {
 	now := time.Now().UTC()
 	switch h.window {

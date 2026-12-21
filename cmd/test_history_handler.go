@@ -46,7 +46,8 @@ func (h *TestHistoryHandler) OnEnter(context *StateContext) tea.Cmd {
 }
 
 func (h *TestHistoryHandler) pageRows(m *model) int {
-	return max(m.height-2-3, 1) // header, hint and one row minimum
+	// Title, header, hint and two blank separators take five lines.
+	return max(m.height-2-5, 1)
 }
 
 // clampPage keeps the page inside the list. It runs on input, never on render.

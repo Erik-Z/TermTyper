@@ -92,3 +92,24 @@ func TestTestHistoryGuestAndError(t *testing.T) {
 		t.Errorf("error view missing the message:\n%s", plain)
 	}
 }
+
+func TestTestHistoryFullPageFitsScreen(t *testing.T) {
+	records := historyTestRecords(100)
+
+	for _, size := range [][2]int{{80, 24}, {60, 20}} {
+		m := profileTestModel(size[0], size[1], profileTestUser(), &profileFakeHistoryStore{records: records})
+		h := enterHistory(m)
+
+		out := dropAnsiCodes(h.Render(m))
+		lines := strings.Split(out, "\n")
+
+		if len(lines) > m.height-2 {
+			t.Errorf("%dx%d: %d lines, want <= %d", size[0], size[1], len(lines), m.height-2)
+		}
+		for i, line := range lines {
+			if w := len([]rune(line)); w > m.width-2 {
+				t.Errorf("%dx%d: line %d width %d, want <= %d", size[0], size[1], i, w, m.width-2)
+			}
+		}
+	}
+}

@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"math"
+	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -40,11 +42,23 @@ type racePhase int
 const (
 	raceMenu racePhase = iota
 	raceJoin
+	raceAISelect
 	raceWaiting
 	raceCountdown
 	raceTyping
 	raceDone
 )
+
+var aiDifficulties = []struct {
+	name string
+	wpm  float64
+}{
+	{"easy", 30},
+	{"normal", 50},
+	{"expert", 80},
+	{"master", 120},
+	{"impossible", 250},
+}
 
 // RaceHandler runs one player's side of a 1v1 race.
 type RaceHandler struct {
@@ -57,6 +71,12 @@ type RaceHandler struct {
 	player      *race.Player
 	matchmaking bool
 	spinner     spinner.Model
+	ai          bool
+	aiWPM       float64
+	aiProgress  int
+	aiProgressF float64
+	aiLastTick  time.Time
+	aiCursor    int
 	phase       racePhase
 	code        string
 	joinCode    string
@@ -92,12 +112,22 @@ func (h *RaceHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHand
 	case raceEventMsg:
 		return h.applyEvent(race.Event(msg), context)
 	case raceTickMsg:
-		if h.phase == raceCountdown {
-			if !time.Now().Before(h.startAt) {
-				h.phase = raceTyping
-				return h, nil
+		switch h.phase {
+		case raceCountdown:
+			if time.Now().Before(h.startAt) {
+				return h, raceTick()
 			}
-			return h, raceTick()
+			h.phase = raceTyping
+			if h.ai {
+				h.aiLastTick = time.Now()
+				return h, raceTick()
+			}
+			return h, nil
+		case raceTyping:
+			if h.ai {
+				h.advanceAI(context)
+				return h, raceTick()
+			}
 		}
 		return h, nil
 	case spinner.TickMsg:
@@ -135,6 +165,21 @@ func (h *RaceHandler) handleKey(msg tea.KeyPressMsg, context *StateContext) (Sta
 			h.phase = raceJoin
 			h.joinCode = ""
 			h.message = ""
+		case "a":
+			h.phase = raceAISelect
+			h.aiCursor = 0
+		}
+
+	case raceAISelect:
+		switch key {
+		case "esc":
+			h.phase = raceMenu
+		case "up", "k":
+			h.aiCursor = (h.aiCursor - 1 + len(aiDifficulties)) % len(aiDifficulties)
+		case "down", "j":
+			h.aiCursor = (h.aiCursor + 1) % len(aiDifficulties)
+		case "enter":
+			return h, h.startAIRace()
 		}
 
 	case raceJoin:
@@ -176,9 +221,13 @@ func (h *RaceHandler) handleKey(msg tea.KeyPressMsg, context *StateContext) (Sta
 			elapsed := time.Since(h.startAt)
 			if h.engine.Done() {
 				h.outcome = h.engine.Outcome(elapsed)
-				h.player.Finish(h.outcome.WPM)
-				h.phase = raceDone
-			} else {
+				if h.ai {
+					h.endAIRace(context, true)
+				} else {
+					h.player.Finish(h.outcome.WPM)
+					h.phase = raceDone
+				}
+			} else if !h.ai {
 				h.player.Progress(len(h.engine.Input()), h.engine.Outcome(elapsed).WPM)
 			}
 		}
@@ -186,6 +235,9 @@ func (h *RaceHandler) handleKey(msg tea.KeyPressMsg, context *StateContext) (Sta
 	case raceDone:
 		switch key {
 		case "r":
+			if h.ai {
+				return h, h.startAIRace()
+			}
 			h.player.Rematch()
 			h.phase = raceWaiting
 			h.message = "waiting for the rematch..."
@@ -262,6 +314,69 @@ func (h *RaceHandler) persist(context *StateContext) {
 	saveTestResult(context, h.outcome, "race", 0, punctuation)
 }
 
+// startAIRace begins a race against the computer at the selected difficulty.
+func (h *RaceHandler) startAIRace() tea.Cmd {
+	difficulty := aiDifficulties[h.aiCursor]
+
+	h.ai = true
+	h.aiWPM = difficulty.wpm
+	h.aiProgress = 0
+	h.aiProgressF = 0
+	h.aiLastTick = time.Now()
+	h.opponent = "AI · " + difficulty.name
+	h.engine = typing.New(h.newTarget())
+	h.startAt = time.Now().Add(race.Countdown)
+	h.oppProgress = 0
+	h.oppWPM = 0
+	h.won = false
+	h.winner = ""
+	h.oppLeft = false
+	h.saved = false
+	h.outcome = typing.TestOutcome{}
+	h.phase = raceCountdown
+
+	return raceTick()
+}
+
+// advanceAI moves the computer forward a little faster or slower each tick,
+// with the odd hesitation, so it types like a person rather than a metronome.
+func (h *RaceHandler) advanceAI(context *StateContext) tea.Cmd {
+	now := time.Now()
+	dt := now.Sub(h.aiLastTick).Seconds()
+	h.aiLastTick = now
+
+	charsPerSecond := h.aiWPM * 5 / 60
+	speed := 0.4 + rand.Float64()*1.2 // 0.4x..1.6x, one on average
+	if rand.Float64() < 0.08 {
+		speed = 0 // a short hesitation
+	}
+
+	h.aiProgressF = math.Min(h.aiProgressF+charsPerSecond*dt*speed, float64(len(h.engine.Target())))
+	h.aiProgress = int(h.aiProgressF)
+	h.oppProgress = h.aiProgress
+	h.oppWPM = h.aiWPM
+
+	if h.aiProgress >= len(h.engine.Target()) {
+		h.endAIRace(context, false)
+	}
+	return nil
+}
+
+// endAIRace closes a vs-AI race and stores the result once.
+func (h *RaceHandler) endAIRace(context *StateContext, playerWon bool) {
+	if h.outcome.Duration == 0 {
+		h.outcome = h.engine.Outcome(time.Since(h.startAt))
+	}
+	h.won = playerWon
+	if playerWon {
+		h.winner = h.playerName()
+	} else {
+		h.winner = h.opponent
+	}
+	h.phase = raceDone
+	h.persist(context)
+}
+
 // join creates the player handle on first use.
 func (h *RaceHandler) join() *race.Player {
 	if h.player == nil {
@@ -314,6 +429,8 @@ func (h *RaceHandler) Render(m *model) string {
 		return h.renderMenu(m)
 	case raceJoin:
 		return h.renderJoin(m)
+	case raceAISelect:
+		return h.renderAISelect(m)
 	case raceWaiting:
 		return h.renderWaiting(m)
 	case raceCountdown, raceTyping:
@@ -324,18 +441,23 @@ func (h *RaceHandler) Render(m *model) string {
 }
 
 func (h *RaceHandler) renderMenu(m *model) string {
-	lines := []string{
-		style("1v1 Race", m.styles.themeFunc),
-		"",
-	}
+	var options []string
 	for _, option := range []struct{ key, label string }{
 		{"m", "quick match"},
 		{"c", "create room"},
 		{"j", "join room"},
+		{"a", "vs ai"},
 	} {
-		lines = append(lines, "  "+style(option.key, m.styles.themeFunc)+"  "+style(option.label, m.styles.correct))
+		options = append(options, style(option.key, m.styles.themeFunc)+" "+style(option.label, m.styles.correct))
 	}
-	lines = append(lines, "", style("esc: back", m.styles.toEnter))
+
+	lines := []string{
+		style("1v1 Race", m.styles.themeFunc),
+		"",
+		strings.Join(options, "   "),
+		"",
+		style("esc: back", m.styles.toEnter),
+	}
 	return NewScreen(m.width, m.height, m.styles).Place(strings.Join(lines, "\n"))
 }
 
@@ -354,6 +476,20 @@ func (h *RaceHandler) renderJoin(m *model) string {
 	if h.message != "" {
 		lines = append(lines, "", style(h.message, m.styles.mistake))
 	}
+	return NewScreen(m.width, m.height, m.styles).Place(strings.Join(lines, "\n"))
+}
+
+func (h *RaceHandler) renderAISelect(m *model) string {
+	lines := []string{style("Race the AI", m.styles.themeFunc), ""}
+	for i, difficulty := range aiDifficulties {
+		label := difficulty.name
+		if i == h.aiCursor {
+			lines = append(lines, wrapWithCursor(true, style(label, m.styles.themeFunc), m.styles.themeFunc))
+		} else {
+			lines = append(lines, "  "+style(label, m.styles.correct))
+		}
+	}
+	lines = append(lines, "", style("enter: start · esc: back", m.styles.toEnter))
 	return NewScreen(m.width, m.height, m.styles).Place(strings.Join(lines, "\n"))
 }
 

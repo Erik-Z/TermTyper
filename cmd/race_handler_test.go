@@ -191,3 +191,71 @@ func TestRaceScreensFit(t *testing.T) {
 		}
 	}
 }
+
+func TestRaceAIDifficultySelect(t *testing.T) {
+	h, m, _ := raceTestHandler(t)
+	context := &StateContext{model: m}
+
+	h.HandleInput(keyPress('a', "a"), context)
+	if h.phase != raceAISelect {
+		t.Fatalf("phase = %v, want raceAISelect", h.phase)
+	}
+
+	h.HandleInput(keyPress(tea.KeyDown, ""), context)
+	h.HandleInput(keyPress(tea.KeyDown, ""), context) // expert
+	h.HandleInput(keyPress(tea.KeyEnter, ""), context)
+
+	if !h.ai || h.aiWPM != 80 {
+		t.Errorf("ai = %v at %v wpm, want expert (80)", h.ai, h.aiWPM)
+	}
+	if h.phase != raceCountdown {
+		t.Errorf("phase = %v, want raceCountdown", h.phase)
+	}
+}
+
+func TestRaceAITypesAtItsAverageSpeed(t *testing.T) {
+	h, m, _ := raceTestHandler(t)
+	context := &StateContext{model: m}
+
+	h.ai = true
+	h.aiWPM = 250
+	h.engine = typing.New([]rune(strings.Repeat("a", 400)))
+	h.startAt = time.Now()
+	h.phase = raceTyping
+
+	// Five seconds of 50ms ticks.
+	for i := 0; i < 100; i++ {
+		h.aiLastTick = time.Now().Add(-50 * time.Millisecond)
+		h.advanceAI(context)
+	}
+
+	// 250 WPM is about 20.8 chars/s, so about 104 in five seconds; the speed
+	// varies per tick, so check a wide band.
+	if h.aiProgress < 65 || h.aiProgress > 145 {
+		t.Errorf("aiProgress = %d after five seconds at 250 WPM, want roughly 104", h.aiProgress)
+	}
+}
+
+func TestRaceAIFinishingEndsTheRace(t *testing.T) {
+	h, m, _ := raceTestHandler(t)
+	context := &StateContext{model: m}
+
+	h.ai = true
+	h.aiWPM = 250
+	h.engine = typing.New([]rune("hi"))
+	h.startAt = time.Now().Add(-time.Second)
+	h.phase = raceTyping
+	h.opponent = "AI - impossible"
+
+	h.advanceAI(context)
+
+	if h.phase != raceDone {
+		t.Fatalf("phase = %v, want raceDone once the AI finished", h.phase)
+	}
+	if h.won {
+		t.Error("the player did not win")
+	}
+	if h.winner != h.opponent {
+		t.Errorf("winner = %q, want %q", h.winner, h.opponent)
+	}
+}

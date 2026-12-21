@@ -109,29 +109,41 @@ func (s Screen) renderStandard(engine *typing.Engine, header, footer string) (st
 }
 
 func (s Screen) renderZen(engine *typing.Engine, header, footer string) (string, *tea.Cursor) {
-	termHeight := s.InnerHeight()
-
 	paragraph := renderEngineZenParagraph(engine, s.lineLimit(), s.styles)
 	lines := strings.Split(paragraph, "\n")
 	cursorLine := findCursorLine(lines, engine.Cursor())
-	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
+	linesAroundCursor := getLinesAroundCursor(lines, cursorLine)
+	low := max(cursorLine-1, 0)
 
-	screen := positionVertically(termHeight)
-	screen += header + "\n\n" + linesAroundCursor
+	paragraphWidth := widestLineWidth(lines)
+	blockWidth := max(paragraphWidth, max(lipgloss.Width(header), lipgloss.Width(footer)))
+	paragraphLeft := max((blockWidth-paragraphWidth)/2, 0)
+
+	block := []string{lipgloss.PlaceHorizontal(blockWidth, lipgloss.Center, header), ""}
+	for _, line := range linesAroundCursor {
+		block = append(block, strings.Repeat(" ", paragraphLeft)+line)
+	}
 	if footer != "" {
-		screen += "\n\n\n" + footer
+		block = append(block, "", lipgloss.PlaceHorizontal(blockWidth, lipgloss.Center, footer))
 	}
 
-	// The whole block is centered, so the cursor is offset with it.
-	screenLines := strings.Split(screen, "\n")
-	offsetX := max((s.InnerWidth()-widestLineWidth(screenLines))/2, 0)
-	offsetY := max((s.InnerHeight()-len(screenLines))/2, 0)
+	offsetX := max((s.InnerWidth()-blockWidth)/2, 0)
+	offsetY := max((s.InnerHeight()-len(block))/2, 0)
 
 	line, column := wrappedOffset(lines, engine.Cursor())
-	top := max(termHeight/2-3, 0)
-	cursor := tea.NewCursor(offsetX+column, offsetY+top+2+line-max(cursorLine-1, 0))
+	cursor := tea.NewCursor(offsetX+paragraphLeft+column, offsetY+2+line-low)
 
-	return s.Place(screen), cursor
+	// Place would center every line again, so position the block explicitly.
+	rows := make([]string, 0, offsetY+len(block))
+	for i := 0; i < offsetY; i++ {
+		rows = append(rows, "")
+	}
+	left := strings.Repeat(" ", offsetX)
+	for _, blockLine := range block {
+		rows = append(rows, left+blockLine)
+	}
+
+	return strings.Join(rows, "\n"), cursor
 }
 
 func (s Screen) lineLimit() int {

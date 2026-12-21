@@ -331,3 +331,31 @@ func TestRenderTestCursorTracksEveryPosition(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderTestZenCursorAtEveryPrefix(t *testing.T) {
+	input := []rune("the quick brown fox jumps over the lazy dog and keeps going until the line wraps nicely somewhere")
+	screen := NewScreen(60, 20, testStyles())
+
+	for k := 1; k <= len(input); k++ {
+		engine := typing.NewZen()
+		for _, r := range input[:k] {
+			engine.Apply(r, 0)
+		}
+
+		out, cursor := screen.RenderTest(engine, "H", "F")
+		lines := strings.Split(dropAnsiCodes(out), "\n")
+
+		// The cell just before the cursor must hold the last typed character.
+		got := rune(0)
+		if cursor.X > 0 {
+			got = []rune(lines[cursor.Y])[cursor.X-1]
+		} else if cursor.Y > 0 {
+			prev := []rune(lines[cursor.Y-1])
+			got = prev[len(prev)-1]
+		}
+
+		if want := input[k-1]; got != want {
+			t.Fatalf("k=%d: cell before cursor = %q, want %q (X=%d Y=%d)\n%s", k, got, want, cursor.X, cursor.Y, strings.Join(lines, "\n"))
+		}
+	}
+}

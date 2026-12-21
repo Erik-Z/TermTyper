@@ -95,6 +95,29 @@ func TestPaletteAppliesChoice(t *testing.T) {
 	}
 }
 
+func TestPaletteAppliesChoiceForGuestsInMemory(t *testing.T) {
+	cfg := database.UserConfig{Language: "english"}
+	store := &fakeConfigStore{}
+	m := paletteTestModel(&database.ApplicationUser{Id: -1, Username: "Guest", Config: &cfg}, store)
+	h := NewPaletteHandler(m.session.User.Config)
+	context := &StateContext{model: m}
+
+	for _, r := range "1k" {
+		h.HandleInput(keyPress(r, string(r)), context)
+	}
+
+	closed, _ := h.HandleInput(keyPress(tea.KeyEnter, ""), context)
+	if !closed {
+		t.Fatal("applying a choice for a guest should still close the palette")
+	}
+	if m.session.User.Config.Language != "english_1k" {
+		t.Errorf("language = %q, want english_1k for this session", m.session.User.Config.Language)
+	}
+	if store.saved != nil {
+		t.Error("a guest has nothing to persist")
+	}
+}
+
 func TestPaletteOverlayFillsTheFrame(t *testing.T) {
 	m := paletteTestModel(profileTestUser(), &fakeConfigStore{})
 	h := NewPaletteHandler(m.session.User.Config)

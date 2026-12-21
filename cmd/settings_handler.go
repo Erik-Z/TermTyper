@@ -58,17 +58,16 @@ func newSettings(cfg *database.UserConfig) []TestSetting {
 	}
 }
 
-// commitSettings applies the settings to a candidate config and persists it.
-// The session only adopts the candidate when the write succeeds, so "saved"
-// always means persisted.
 func commitSettings(context *StateContext, settings ...TestSetting) error {
 	candidate := *context.model.session.User.Config
 	for _, setting := range settings {
 		setting.Commit(&candidate)
 	}
 
-	if err := context.model.stores.Config.UpdateConfig(context.model.session.User.Id, candidate); err != nil {
-		return err
+	if context.model.session.User.Id > 0 {
+		if err := context.model.stores.Config.UpdateConfig(context.model.session.User.Id, candidate); err != nil {
+			return err
+		}
 	}
 
 	context.model.session.User.Config = &candidate

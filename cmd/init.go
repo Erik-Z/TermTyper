@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"termtyper/database"
+	"termtyper/race"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -52,7 +53,7 @@ func (m model) Init() tea.Cmd {
 	return tea.Raw("\x1b[18t")
 }
 
-func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width, height int, sess *Session, stores database.Stores) model {
+func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width, height int, sess *Session, stores database.Stores, raceHub *race.Hub, raceDone <-chan struct{}) model {
 	themeName := "Magenta"
 	if sess.User != nil && sess.User.Config != nil && sess.User.Config.Theme != "" {
 		themeName = sess.User.Config.Theme
@@ -63,6 +64,9 @@ func initModel(termProfile termenv.Profile, foregroundColor termenv.Color, width
 		width:           width,
 		height:          height,
 		stores:          stores,
+		raceHub:         raceHub,
+		raceInbox:       make(chan race.Event, 32),
+		raceDone:        raceDone,
 		session:         sess,
 		termProfile:     termProfile,
 		foregroundColor: foregroundColor,

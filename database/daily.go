@@ -81,20 +81,20 @@ func (s *SQLiteStore) SaveDailyAttempt(entry *DailyEntry) error {
 		return ErrDailyAttemptExists
 	}
 
-	_, err = tx.Exec(
-		`INSERT INTO user_stats
-		(user_id, xp, tests, duration_seconds, words_typed, raw_chars, mistakes)
-		VALUES (?, ?, 1, ?, ?, ?, ?)
-		ON CONFLICT(user_id) DO UPDATE SET
-			xp = xp + excluded.xp,
-			tests = tests + 1,
-			duration_seconds = duration_seconds + excluded.duration_seconds,
-			words_typed = words_typed + excluded.words_typed,
-			raw_chars = raw_chars + excluded.raw_chars,
-			mistakes = mistakes + excluded.mistakes`,
-		entry.UserID, entry.XP, entry.Duration, entry.RawChars/5, entry.RawChars, entry.Mistakes,
-	)
-	if err != nil {
+	// The daily attempt is also a test: it feeds history, lifetime stats and
+	// the profile analytics exactly once.
+	record := &TestRecord{
+		UserID:        entry.UserID,
+		TestType:      "daily",
+		Duration:      entry.Duration,
+		WPM:           entry.WPM,
+		WordsTyped:    entry.RawChars / 5,
+		Accuracy:      entry.Accuracy,
+		RawChars:      entry.RawChars,
+		MistakesCount: entry.Mistakes,
+		XP:            entry.XP,
+	}
+	if err := saveTestTx(tx, record); err != nil {
 		return err
 	}
 

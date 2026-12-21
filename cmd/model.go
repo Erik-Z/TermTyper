@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"termtyper/database"
+	"termtyper/race"
 	"time"
 
 	"charm.land/bubbles/v2/stopwatch"
@@ -19,6 +20,9 @@ type model struct {
 	termProfile     termenv.Profile
 	foregroundColor termenv.Color
 	palette         *PaletteHandler
+	raceHub         *race.Hub
+	raceInbox       chan race.Event
+	raceDone        <-chan struct{}
 	cursor          *tea.Cursor
 }
 

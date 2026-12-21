@@ -44,15 +44,16 @@ func TestMainMenuGridNavigation(t *testing.T) {
 		{"l moves one column", 2, keyPress('l', "l"), 3},
 		{"left moves one column", 3, keyPress(tea.KeyLeft, ""), 2},
 		{"h moves one column", 1, keyPress('h', "h"), 0},
-		{"up wraps to the last row", 0, keyPress(tea.KeyUp, ""), 4},
-		{"k wraps to the last row", 1, keyPress('k', "k"), 5},
-		{"down wraps to the first row", 4, keyPress(tea.KeyDown, ""), 0},
-		{"j wraps to the first row", 5, keyPress('j', "j"), 1},
+		{"up wraps to the last row", 0, keyPress(tea.KeyUp, ""), 6},
+		{"k wraps to the last row", 1, keyPress('k', "k"), 6},
+		{"down moves to the last row", 4, keyPress(tea.KeyDown, ""), 6},
+		{"j wraps to the first row", 6, keyPress('j', "j"), 0},
 		{"left wraps to the last column", 0, keyPress(tea.KeyLeft, ""), 1},
 		{"h wraps to the last column", 2, keyPress('h', "h"), 3},
 		{"right wraps to the first column", 1, keyPress(tea.KeyRight, ""), 0},
 		{"right moves one column on the last row", 4, keyPress(tea.KeyRight, ""), 5},
 		{"right wraps on the last row", 5, keyPress(tea.KeyRight, ""), 4},
+		{"right on the short row stays", 6, keyPress(tea.KeyRight, ""), 6},
 	}
 
 	for _, tt := range tests {
@@ -75,8 +76,8 @@ func TestMainMenuCursorStartsAtFirstItem(t *testing.T) {
 	if h.cursor != 0 {
 		t.Errorf("cursor = %d, want 0", h.cursor)
 	}
-	if len(h.MainMenuSelection) != 6 {
-		t.Fatalf("menu has %d items, want 6", len(h.MainMenuSelection))
+	if len(h.MainMenuSelection) != 7 {
+		t.Fatalf("menu has %d items, want 7", len(h.MainMenuSelection))
 	}
 }
 
@@ -92,6 +93,7 @@ func TestMainMenuEnterDispatchesEveryItem(t *testing.T) {
 		{"Profile", StateProfile, &ProfileHandler{}},
 		{"Leaderboard", StateLeaderboard, &LeaderboardHandler{}},
 		{"Daily", StateDaily, &DailyHandler{}},
+		{"Race", StateRace, &RaceHandler{}},
 	}
 
 	m := &model{
@@ -109,7 +111,7 @@ func TestMainMenuEnterDispatchesEveryItem(t *testing.T) {
 		t.Run(tt.item, func(t *testing.T) {
 			h := &MainMenuHandler{
 				BaseStateHandler:       NewBaseStateHandler(StateMainMenu),
-				MainMenuSelection:      []string{"Timer", "Word Count", "Zen", "Profile", "Leaderboard", "Daily"},
+				MainMenuSelection:      []string{"Timer", "Word Count", "Zen", "Profile", "Leaderboard", "Daily", "Race"},
 				cursor:                 index,
 				currentUser:            user,
 				timerTestWordGenerator: words.NewGenerator(),
@@ -208,9 +210,13 @@ type fakeHistoryStore struct {
 	lifetime database.LifetimeStats
 	err      error
 	limit    int
+	saved    []database.TestRecord
 }
 
-func (f *fakeHistoryStore) SaveTestRecord(record *database.TestRecord) error { return nil }
+func (f *fakeHistoryStore) SaveTestRecord(record *database.TestRecord) error {
+	f.saved = append(f.saved, *record)
+	return nil
+}
 
 func (f *fakeHistoryStore) TestHistory(userID int64, limit int) ([]database.TestRecord, error) {
 	f.limit = limit

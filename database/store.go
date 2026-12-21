@@ -216,12 +216,22 @@ func (s *SQLiteStore) SaveTestRecord(record *TestRecord) error {
 	}
 	defer tx.Rollback()
 
+	if err := saveTestTx(tx, record); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// saveTestTx records one completed test: history, lifetime counters, personal
+// best and pruning, all inside the caller's transaction.
+func saveTestTx(tx *sql.Tx, record *TestRecord) error {
 	isPunct := 0
 	if record.IsPunctuation {
 		isPunct = 1
 	}
 
-	_, err = tx.Exec(
+	_, err := tx.Exec(
 		`INSERT INTO test_history
 		(user_id, test_type, test_value, duration_seconds, wpm, words_typed, accuracy, isPunctuation, raw_chars, mistakes_count)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -279,7 +289,7 @@ func (s *SQLiteStore) SaveTestRecord(record *TestRecord) error {
 		return fmt.Errorf("failed to prune test history: %w", err)
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 func (s *SQLiteStore) TestHistory(userID int64, limit int) ([]TestRecord, error) {

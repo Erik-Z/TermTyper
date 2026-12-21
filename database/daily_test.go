@@ -23,6 +23,14 @@ func TestSaveDailyAttemptOncePerDay(t *testing.T) {
 		t.Fatalf("attempt = %+v, want the saved one", got)
 	}
 
+	history, err := store.TestHistory(user.Id, 10)
+	if err != nil {
+		t.Fatalf("TestHistory failed: %v", err)
+	}
+	if len(history) != 1 || history[0].TestType != "daily" {
+		t.Errorf("history = %+v, want one daily record", history)
+	}
+
 	second := &DailyEntry{UserID: user.Id, Day: day, WPM: 99, Accuracy: 99, XP: 98, Duration: 10, RawChars: 50, Mistakes: 0}
 	if err := store.SaveDailyAttempt(second); !errors.Is(err, ErrDailyAttemptExists) {
 		t.Errorf("second attempt error = %v, want ErrDailyAttemptExists", err)

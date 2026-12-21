@@ -11,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 	"termtyper/database"
+	"termtyper/race"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -71,6 +72,8 @@ var (
 				return err
 			}
 
+			raceHub := race.NewHub()
+
 			p := tea.NewProgram(
 				initModel(
 					resolveColorProfile(termenv.ColorProfile(), os.Environ()),
@@ -81,6 +84,8 @@ var (
 						User:         newGuestUser(),
 					},
 					stores,
+					raceHub,
+					nil,
 				),
 			)
 
@@ -106,7 +111,7 @@ var (
 				wish.WithAddress(fmt.Sprintf("%s:%d", resolvedHost, port)),
 				wish.WithHostKeyPath(privateKeyPath),
 				wish.WithMiddleware(
-					bubbletea.MiddlewareWithProgramHandler(programHandler(stores)),
+					bubbletea.MiddlewareWithProgramHandler(programHandler(stores, race.NewHub())),
 					activeterm.Middleware(),
 					ratelimiter.Middleware(ratelimiter.NewRateLimiter(rate.Limit(1), 3, 1024)),
 					lm.Middleware(),
@@ -187,13 +192,13 @@ func resolveHost(hostFlag string) (string, error) {
 // programHandler builds the tea program for one SSH session. It is wish's
 // default handler, except that on Windows the output is wrapped to compensate
 // for the pty's newline translation (see columnPreservingWriter).
-func programHandler(stores database.Stores) bubbletea.ProgramHandler {
+func programHandler(stores database.Stores, hub *race.Hub) bubbletea.ProgramHandler {
 	return func(s ssh.Session) *tea.Program {
 		defer RecoverSession()
 		finish := TraceSession(s.RemoteAddr().String())
 		defer finish()
 
-		m, opts := teaHandler(stores, s)
+		m, opts := teaHandler(stores, hub, s)
 		opts = append(opts, bubbletea.MakeOptions(s)...)
 		if runtime.GOOS == "windows" {
 			opts = append(opts, tea.WithOutput(newColumnPreservingWriter(s)))
@@ -202,7 +207,7 @@ func programHandler(stores database.Stores) bubbletea.ProgramHandler {
 	}
 }
 
-func teaHandler(stores database.Stores, s ssh.Session) (tea.Model, []tea.ProgramOption) {
+func teaHandler(stores database.Stores, hub *race.Hub, s ssh.Session) (tea.Model, []tea.ProgramOption) {
 	pty, _, ok := s.Pty()
 	width, height := windowSize(pty.Window)
 
@@ -229,6 +234,8 @@ func teaHandler(stores database.Stores, s ssh.Session) (tea.Model, []tea.Program
 		height,
 		sess,
 		stores,
+		hub,
+		s.Context().Done(),
 	)
 
 	return m, []tea.ProgramOption{tea.WithColorProfile(profile)}

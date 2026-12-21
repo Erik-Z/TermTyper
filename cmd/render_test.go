@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"termtyper/database"
+	"termtyper/race"
 	"termtyper/typing"
 	"termtyper/words"
 
@@ -78,6 +79,9 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 			return NewDailyChallengeHandler("the quick brown fox jumps over the lazy dog").Render(m)
 		}},
 		{"change password", func() string { return NewChangePasswordHandler().Render(m) }},
+		{"race", func() string {
+			return NewRaceHandler(race.NewHub(), make(chan race.Event, 1), nil, m.session.User).Render(m)
+		}},
 	}
 
 	for _, size := range [][2]int{{80, 24}, {120, 40}, {60, 20}, {10, 4}} {

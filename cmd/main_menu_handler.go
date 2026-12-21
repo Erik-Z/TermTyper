@@ -46,6 +46,7 @@ func NewMainMenuHandler(user *database.ApplicationUser, m *model) *MainMenuHandl
 			"Profile",
 			"Leaderboard",
 			"Daily",
+			"Race",
 		},
 		currentUser:            user,
 		cursor:                 0,
@@ -108,6 +109,8 @@ func (h *MainMenuHandler) HandleInput(msg tea.Msg, context *StateContext) (State
 			case "Daily":
 				daily := NewDailyHandler()
 				return daily, daily.Init()
+			case "Race":
+				return NewRaceHandler(context.model.raceHub, context.model.raceInbox, context.model.raceDone, context.model.session.User), nil
 			}
 		case "up", "k":
 			h.moveCursor(-1, 0)

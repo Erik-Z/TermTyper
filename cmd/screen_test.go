@@ -101,7 +101,7 @@ func TestLineLimit(t *testing.T) {
 	}{
 		{"narrow terminal clamps to the minimum", 10, minLineLen},
 		{"mid terminal uses 60% of the width", 52, 30},
-		{"wide terminal clamps to the maximum", 200, maxLineLen},
+		{"wide terminal uses the maximum", 200, maxLineLen},
 	}
 
 	for _, tt := range tests {
@@ -122,12 +122,6 @@ func TestFindCursorLineCountsRunes(t *testing.T) {
 	}
 	if got := findCursorLine(lines, 0); got != 0 {
 		t.Errorf("cursor at 0 = line %d, want 0", got)
-	}
-}
-
-func TestAverageLineLenUsesEveryLine(t *testing.T) {
-	if got := averageLineLen([]string{"hi", "hello", "world"}); got != 4 {
-		t.Errorf("averageLineLen = %d, want 4 (last line must not be dropped)", got)
 	}
 }
 
@@ -356,6 +350,41 @@ func TestRenderTestZenCursorAtEveryPrefix(t *testing.T) {
 
 		if want := input[k-1]; got != want {
 			t.Fatalf("k=%d: cell before cursor = %q, want %q (X=%d Y=%d)\n%s", k, got, want, cursor.X, cursor.Y, strings.Join(lines, "\n"))
+		}
+	}
+}
+
+func TestRenderTestCentersOnTheWidestLine(t *testing.T) {
+	engine := typing.New([]rune(strings.Repeat("word ", 40)))
+	for _, r := range "word" {
+		engine.Apply(r, 0)
+	}
+
+	out, _ := NewScreen(80, 24, testStyles()).RenderTest(engine, "", "")
+	lines := strings.Split(dropAnsiCodes(out), "\n")
+
+	leads := map[int]bool{}
+	widestContent := 0
+	for _, line := range lines {
+		trimmed := strings.TrimRight(line, " ")
+		if len(trimmed) == 0 {
+			continue
+		}
+		lead := len(line) - len(strings.TrimLeft(line, " "))
+		leads[lead] = true
+		if content := len([]rune(trimmed)) - lead; content > widestContent {
+			widestContent = content
+		}
+	}
+
+	if len(leads) != 1 {
+		t.Fatalf("lines do not share one indent: %v", leads)
+	}
+
+	want := (78 - widestContent) / 2
+	for lead := range leads {
+		if diff := lead - want; diff < -1 || diff > 1 {
+			t.Errorf("widest line (%d cells) starts at column %d, want about %d", widestContent, lead, want)
 		}
 	}
 }

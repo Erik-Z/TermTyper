@@ -247,7 +247,10 @@ func TestRaceAIFinishingEndsTheRace(t *testing.T) {
 	h.phase = raceTyping
 	h.opponent = "AI - impossible"
 
-	h.advanceAI(context)
+	for i := 0; i < 50 && h.phase != raceDone; i++ {
+		h.aiLastTick = time.Now().Add(-100 * time.Millisecond)
+		h.advanceAI(context)
+	}
 
 	if h.phase != raceDone {
 		t.Fatalf("phase = %v, want raceDone once the AI finished", h.phase)

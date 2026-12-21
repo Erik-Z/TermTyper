@@ -17,7 +17,7 @@ import (
 
 const (
 	minLineLen = 5
-	maxLineLen = 40
+	maxLineLen = 100
 
 	// Below this the app cannot show anything usable, so it says so.
 	minScreenWidth  = 20
@@ -87,11 +87,9 @@ func (s Screen) renderStandard(engine *typing.Engine, header, footer string) (st
 	cursorLine := findCursorLine(lines, engine.Cursor())
 	linesAroundCursor := strings.Join(getLinesAroundCursor(lines, cursorLine), "\n")
 
-	indentBy := uint(math.Max(0, float64(termWidth/2-averageLineLen(lines)/2)))
-	if widest := widestLineWidth(lines); int(indentBy)+widest > termWidth {
-		// Wrapping can overshoot by one word; keep the indent inside the screen.
-		indentBy = uint(math.Max(0, float64(termWidth-widest)))
-	}
+	// Center on the widest line: averaging a ragged paragraph drifts sideways
+	// and can push the long lines against the border.
+	indentBy := uint(max((termWidth-widestLineWidth(lines))/2, 0))
 
 	screen := positionVertically(termHeight)
 	screen += indent.String(header, indentBy) + "\n\n" + indent.String(linesAroundCursor, indentBy)
@@ -147,8 +145,7 @@ func (s Screen) renderZen(engine *typing.Engine, header, footer string) (string,
 }
 
 func (s Screen) lineLimit() int {
-	termWidth := s.width - 2
-	reactiveLimit := (termWidth * 6) / 10
+	reactiveLimit := (s.InnerWidth() * 6) / 10
 	return int(math.Min(float64(maxLineLen), math.Max(float64(minLineLen), float64(reactiveLimit))))
 }
 
@@ -323,27 +320,6 @@ func getLinesAroundCursor(lines []string, cursorLine int) []string {
 	high := int(math.Min(float64(len(lines)), float64(cursor)))
 
 	return lines[low:high]
-}
-
-func averageStringLen(strings []string) int {
-	var totalLen int = 0
-	var cnt int = 0
-
-	for _, str := range strings {
-		currentLen := len([]rune(dropAnsiCodes(str)))
-		totalLen += currentLen
-		cnt += 1
-	}
-
-	if cnt == 0 {
-		cnt = 1
-	}
-
-	return totalLen / cnt
-}
-
-func averageLineLen(lines []string) int {
-	return averageStringLen(lines)
 }
 
 func widestLineWidth(lines []string) int {

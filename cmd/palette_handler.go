@@ -22,7 +22,6 @@ func paletteAllowed(state StateType) bool {
 	return false
 }
 
-// paletteRow is one selectable value of one setting.
 type paletteRow struct {
 	setting TestSetting
 	value   string
@@ -58,7 +57,6 @@ func NewPaletteHandler(cfg *database.UserConfig) *PaletteHandler {
 	return h
 }
 
-// Init focuses the search field.
 func (h *PaletteHandler) Init() tea.Cmd { return textinput.Blink }
 
 // HandleInput processes one message. closed reports that the overlay should go.
@@ -101,7 +99,6 @@ func (h *PaletteHandler) filter() {
 	h.cursor = min(max(h.cursor, 0), max(len(h.filtered)-1, 0))
 }
 
-// apply commits the highlighted choice and closes the palette.
 func (h *PaletteHandler) apply(context *StateContext) (bool, tea.Cmd) {
 	if len(h.filtered) == 0 {
 		return false, nil
@@ -116,7 +113,6 @@ func (h *PaletteHandler) apply(context *StateContext) (bool, tea.Cmd) {
 	return true, nil
 }
 
-// Overlay composites the palette over content, inside the app frame.
 func (h *PaletteHandler) Overlay(content string, m *model) string {
 	innerWidth, innerHeight := m.width-2, m.height-2
 	if innerWidth < 1 || innerHeight < 1 {
@@ -136,7 +132,6 @@ func (h *PaletteHandler) Overlay(content string, m *model) string {
 	return lipgloss.NewCompositor(layers...).Render()
 }
 
-// box renders the palette panel.
 func (h *PaletteHandler) box(m *model, innerWidth, innerHeight int) string {
 	totalWidth := min(max(innerWidth*2/3, 44), max(innerWidth-4, 10))
 	contentWidth := max(totalWidth-4, 6) // border and horizontal padding
@@ -144,7 +139,6 @@ func (h *PaletteHandler) box(m *model, innerWidth, innerHeight int) string {
 	contentHeight := min(max(innerHeight-6, 4), 20)
 	rowCount := max(contentHeight-3, 1) // search, blank and hint lines
 
-	// Keep the cursor visible.
 	start := 0
 	if h.cursor >= rowCount {
 		start = h.cursor - rowCount + 1

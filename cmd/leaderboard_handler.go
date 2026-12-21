@@ -37,7 +37,6 @@ func NewLeaderboardHandler() *LeaderboardHandler {
 	return &LeaderboardHandler{BaseStateHandler: NewBaseStateHandler(StateLeaderboard)}
 }
 
-// leaderboardDataMsg carries the result of an asynchronous board load.
 type leaderboardDataMsg struct {
 	entries []database.LeaderboardEntry
 	rank    *database.RankedEntry
@@ -104,7 +103,6 @@ func (h *LeaderboardHandler) HandleInput(msg tea.Msg, context *StateContext) (St
 	return h, nil
 }
 
-// since is the lower bound of the selected window.
 func (h *LeaderboardHandler) since() time.Time {
 	now := time.Now().UTC()
 	switch h.window {
@@ -205,7 +203,6 @@ func (h *LeaderboardHandler) Render(m *model) string {
 	return screen.Place(strings.Join(lines, "\n"))
 }
 
-// playerLine reports where the current user stands.
 func (h *LeaderboardHandler) playerLine(user *database.ApplicationUser, rank *database.RankedEntry, styles Styles) string {
 	if user == nil || user.Id <= 0 {
 		return style("Sign in to appear on the leaderboard.", styles.toEnter)

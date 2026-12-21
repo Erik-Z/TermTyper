@@ -83,8 +83,6 @@ func (c *columnPreservingWriter) Write(p []byte) (int, error) {
 	return len(p), err
 }
 
-// copyEscape copies one escape sequence to out, updates the tracked column for
-// cursor-movement sequences, and returns the index after it.
 func (c *columnPreservingWriter) copyEscape(p []byte, i int, out *bytes.Buffer) int {
 	if i+1 >= len(p) {
 		out.WriteByte(p[i])

@@ -86,7 +86,14 @@ func TestEveryScreenFitsItsFrame(t *testing.T) {
 
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
-					framed := frame(tt.view(), m.width, m.height, m.styles)
+					m.cursor = nil
+					view := tt.view()
+					if m.cursor != nil {
+						if m.cursor.X < 0 || m.cursor.X >= m.width-2 || m.cursor.Y < 0 || m.cursor.Y >= m.height-2 {
+							t.Errorf("cursor %+v outside the inner area", m.cursor.Position)
+						}
+					}
+					framed := frame(view, m.width, m.height, m.styles)
 					lines := strings.Split(framed, "\n")
 
 					if len(lines) != m.height {

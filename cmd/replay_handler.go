@@ -46,8 +46,6 @@ func NewReplayHandler(wordsToEnter []rune, record []typing.KeyPress, mainMenu Ma
 	}
 }
 
-// leaveReplay is the back action: the page the replay was opened from, or the
-// main menu when there is none.
 func (h *ReplayHandler) leaveReplay(context *StateContext) StateHandler {
 	if h.back != nil {
 		return h.back
@@ -166,5 +164,7 @@ func (h *ReplayHandler) Render(m *model) string {
 		footer = style("Press any key to start Replay", m.styles.toEnter)
 	}
 
-	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
+	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
+	m.cursor = cursor
+	return content
 }

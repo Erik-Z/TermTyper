@@ -136,7 +136,7 @@ func TestRenderTestStandard(t *testing.T) {
 	engine.Apply('h', 0)
 	engine.Apply('e', 0)
 
-	out := NewScreen(80, 24, testStyles()).RenderTest(engine, "HEADER", "FOOTER")
+	out, _ := NewScreen(80, 24, testStyles()).RenderTest(engine, "HEADER", "FOOTER")
 	plain := dropAnsiCodes(out)
 
 	for _, want := range []string{"HEADER", "FOOTER", "hello world"} {
@@ -148,7 +148,7 @@ func TestRenderTestStandard(t *testing.T) {
 
 func TestRenderTestWithoutFooter(t *testing.T) {
 	engine := typing.New([]rune("hello"))
-	out := NewScreen(80, 24, testStyles()).RenderTest(engine, "HEADER", "")
+	out, _ := NewScreen(80, 24, testStyles()).RenderTest(engine, "HEADER", "")
 	plain := dropAnsiCodes(out)
 
 	if !strings.Contains(plain, "HEADER") {
@@ -164,7 +164,7 @@ func TestRenderTestZen(t *testing.T) {
 	engine.Apply('a', 0)
 	engine.Apply('b', 0)
 
-	out := NewScreen(80, 24, testStyles()).RenderTest(engine, "ZEN", "")
+	out, _ := NewScreen(80, 24, testStyles()).RenderTest(engine, "ZEN", "")
 	plain := dropAnsiCodes(out)
 
 	if !strings.Contains(plain, "ZEN") || !strings.Contains(plain, "ab") {
@@ -172,7 +172,7 @@ func TestRenderTestZen(t *testing.T) {
 	}
 }
 
-func TestEveryScreenAvoidsBackgroundEscapes(t *testing.T) {
+func TestEveryScreenAvoidsBackgroundStyledSpaces(t *testing.T) {
 	m := &model{
 		width:   80,
 		height:  24,
@@ -198,24 +198,43 @@ func TestEveryScreenAvoidsBackgroundEscapes(t *testing.T) {
 		NewZenModeHandler(menu).Render(m),
 	}
 
-	bgSequence := regexp.MustCompile("\x1b\\[[0-9;]*m")
+	// The white-bar bug came from a background-producing pen (reverse or a
+	// background color) sitting on the last cell of a line. Interior cursor
+	// spaces are fine.
+	sgr := regexp.MustCompile("\x1b\\[[0-9;]*m")
 	for _, view := range views {
-		for _, seq := range bgSequence.FindAllString(view, -1) {
-			params := strings.TrimSuffix(strings.TrimPrefix(seq, "\x1b["), "m")
-			for _, p := range strings.Split(params, ";") {
-				if p == "7" || p == "47" || p == "107" {
-					t.Errorf("view contains a background-producing SGR %q", seq)
+		for _, line := range strings.Split(view, "\n") {
+			matches := sgr.FindAllStringIndex(line, -1)
+			for i, match := range matches {
+				_ = i
+				seq := line[match[0]:match[1]]
+				if !hasBackgroundParam(seq) {
+					continue
+				}
+				tail := sgr.ReplaceAllString(line[match[1]:], "")
+				if strings.HasPrefix(tail, " ") && strings.TrimSpace(tail) == "" {
+					t.Errorf("line ends with a background-styled space: %q in line %q", seq, dropAnsiCodes(line))
 				}
 			}
 		}
 	}
 }
 
+func hasBackgroundParam(seq string) bool {
+	params := strings.TrimSuffix(strings.TrimPrefix(seq, "\x1b["), "m")
+	for _, p := range strings.Split(params, ";") {
+		if p == "7" || p == "47" || p == "107" {
+			return true
+		}
+	}
+	return false
+}
+
 func TestRenderTestLinesCloseStyles(t *testing.T) {
 	engine := typing.New([]rune(strings.Repeat("word ", 30)))
 	engine.Apply('w', 0)
 
-	out := NewScreen(80, 24, testStyles()).RenderTest(engine, "", "")
+	out, _ := NewScreen(80, 24, testStyles()).RenderTest(engine, "", "")
 	for i, line := range strings.Split(out, "\n") {
 		matches := sgrPattern.FindAllString(line, -1)
 		if len(matches) == 0 {
@@ -234,5 +253,81 @@ func TestWrapParagraphUsesTheGivenLimit(t *testing.T) {
 
 	if strings.Count(narrow, "\n") <= strings.Count(wide, "\n") {
 		t.Error("a narrower limit should wrap into more lines")
+	}
+}
+
+func TestRenderTestReportsCursorPosition(t *testing.T) {
+	engine := typing.New([]rune("hello world"))
+	for _, r := range "hello" {
+		engine.Apply(r, 0)
+	}
+
+	out, cursor := NewScreen(80, 24, testStyles()).RenderTest(engine, "", "")
+	if cursor == nil {
+		t.Fatal("expected a cursor position")
+	}
+
+	lines := strings.Split(dropAnsiCodes(out), "\n")
+	if cursor.Y < 0 || cursor.Y >= len(lines) {
+		t.Fatalf("cursor row %d outside %d lines", cursor.Y, len(lines))
+	}
+	line := []rune(lines[cursor.Y])
+	if cursor.X < 0 || cursor.X >= len(line) {
+		t.Fatalf("cursor column %d outside a line of %d", cursor.X, len(line))
+	}
+
+	if line[cursor.X] != ' ' {
+		t.Errorf("cursor cell = %q, want the next target character", line[cursor.X])
+	}
+	if before := string(line[:cursor.X]); !strings.HasSuffix(before, "hello") {
+		t.Errorf("text before the cursor = %q, want it to end with hello", before)
+	}
+}
+
+func TestRenderTestZenCursorPosition(t *testing.T) {
+	engine := typing.NewZen()
+	for _, r := range "abc" {
+		engine.Apply(r, 0)
+	}
+
+	out, cursor := NewScreen(60, 20, testStyles()).RenderTest(engine, "", "")
+	if cursor == nil {
+		t.Fatal("expected a cursor position")
+	}
+
+	lines := strings.Split(dropAnsiCodes(out), "\n")
+	line := []rune(lines[cursor.Y])
+	if before := string(line[:cursor.X]); !strings.HasSuffix(before, "abc") {
+		t.Errorf("text before the cursor = %q, want it to end with abc", before)
+	}
+}
+
+func TestRenderTestCursorTracksEveryPosition(t *testing.T) {
+	target := []rune("alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima")
+	engine := typing.New(target)
+	screen := NewScreen(40, 20, testStyles()) // narrow on purpose: the paragraph wraps
+
+	for k := 0; k < len(target); k++ {
+		if k > 0 {
+			engine.Apply(target[k-1], 0)
+		}
+
+		out, cursor := screen.RenderTest(engine, "", "")
+		if cursor == nil {
+			t.Fatalf("k=%d: no cursor", k)
+		}
+
+		lines := strings.Split(dropAnsiCodes(out), "\n")
+		if cursor.Y < 0 || cursor.Y >= len(lines) {
+			t.Fatalf("k=%d: cursor row %d outside %d lines", k, cursor.Y, len(lines))
+		}
+		line := []rune(lines[cursor.Y])
+		if cursor.X < 0 || cursor.X >= len(line) {
+			t.Fatalf("k=%d: cursor column %d outside a line of %d", k, cursor.X, len(line))
+		}
+
+		if got, want := line[cursor.X], target[k]; got != want {
+			t.Fatalf("k=%d: cursor cell = %q, want %q\nline: %q", k, got, want, string(line))
+		}
 	}
 }

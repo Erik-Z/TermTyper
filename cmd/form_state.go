@@ -77,10 +77,8 @@ func (f *formState[T]) Reset(message string, isError bool) tea.Cmd {
 	return f.form.Init()
 }
 
-// Values returns the form data the user has entered so far.
 func (f *formState[T]) Values() *T { return f.data }
 
-// Message returns the status line to show with the form.
 func (f *formState[T]) Message() (string, bool) { return f.message, f.messageErr }
 
 func (f *formState[T]) View() string { return f.form.View() }

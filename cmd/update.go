@@ -39,7 +39,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	// The settings palette floats above whatever screen is showing.
 	if m.palette != nil {
 		closed, cmd := m.palette.HandleInput(msg, &StateContext{model: &m})
 		if closed {

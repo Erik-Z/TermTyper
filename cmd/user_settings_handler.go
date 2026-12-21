@@ -104,7 +104,6 @@ func (h *UserSettingsHandler) Render(m *model) string {
 	return centeredText
 }
 
-// Basic profanity filter - common bad words
 var profanityList = []string{
 	"fuck", "shit", "ass", "bitch", "damn", "hell", "crap", "piss",
 	"fucker", "motherfucker", "bastard", "douch", "douchebag",

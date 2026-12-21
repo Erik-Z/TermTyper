@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// TestOutcome is the measured result of one typing test.
 type TestOutcome struct {
 	WPM           float64
 	RawWPM        float64
@@ -17,7 +16,6 @@ type TestOutcome struct {
 	MistakesCount int
 }
 
-// Outcome measures the test after d has elapsed.
 func (e *Engine) Outcome(d time.Duration) TestOutcome {
 	minutes := d.Minutes()
 	return TestOutcome{

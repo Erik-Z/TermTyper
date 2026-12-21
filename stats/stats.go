@@ -10,7 +10,6 @@ import (
 	"termtyper/database"
 )
 
-// Report is the analytics summary of a user's typing history.
 type Report struct {
 	Tests       int
 	TotalTime   time.Duration
@@ -26,7 +25,6 @@ type Report struct {
 	RecentWPM   []float64
 }
 
-// Level is the gamified progress derived from typing history.
 type Level struct {
 	Number   int
 	XP       int
@@ -34,7 +32,6 @@ type Level struct {
 	Required int
 }
 
-// TypeStats summarizes one test mode.
 type TypeStats struct {
 	TestType string
 	Tests    int
@@ -117,8 +114,6 @@ func (r Report) WithLifetime(l database.LifetimeStats) Report {
 	return r
 }
 
-// XPForTest is the experience earned by one completed test: speed scaled by
-// accuracy.
 func XPForTest(wpm, accuracy float64) int {
 	if wpm <= 0 {
 		return 0
@@ -127,8 +122,6 @@ func XPForTest(wpm, accuracy float64) int {
 	return int(math.Round(wpm * accuracy / 100))
 }
 
-// LevelForXP converts total experience into a level with progress toward the
-// next one. Each level costs 100 more XP than the previous.
 func LevelForXP(xp int) Level {
 	if xp < 0 {
 		xp = 0

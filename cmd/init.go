@@ -30,13 +30,6 @@ func createStyles(termProfile termenv.Profile, foregroundColor termenv.Color, th
 			// Underline as well as red: the meaning must survive without color.
 			return termenv.String(str).Foreground(termProfile.Color("1")).Underline()
 		},
-		cursor: func(str string) termenv.Style {
-			// No reverse video: the renderer's pen persists across rows and
-			// frames, and a background-producing pen can bleed into cells it
-			// erases later (white bars at line ends). Underline has no
-			// background to leak.
-			return termenv.String(str).Underline().Bold()
-		},
 		themeFunc: func(str string) termenv.Style {
 			return termenv.String(str).Foreground(termProfile.Color(themeColor))
 		},

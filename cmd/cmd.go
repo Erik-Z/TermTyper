@@ -27,11 +27,6 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// TODO: Use the test history to show users their progress over time. Maybe add some basic analytics, like average WPM over the past x number of tests.
-// TODO: Add a really good readme.md with screenshots, gifs, and maybe even a demo video. The readme should also include instructions on how to use the software.
-// TODO: User settings when user changes the display name, the entire form shifts to the left. Fix.
-// TODO: Test History, a full page cuts off the bottom of the border.
-
 var (
 	host           = "localhost"
 	port           = 22222
@@ -239,8 +234,6 @@ func teaHandler(stores database.Stores, s ssh.Session) (tea.Model, []tea.Program
 	return m, []tea.ProgramOption{tea.WithColorProfile(profile)}
 }
 
-// windowSize returns the client's terminal size, falling back to a sane
-// default when the client did not report one.
 func windowSize(win ssh.Window) (int, int) {
 	width, height := 80, 24
 	if win.Width > 0 {
@@ -252,7 +245,6 @@ func windowSize(win ssh.Window) (int, int) {
 	return width, height
 }
 
-// termenvProfile maps a detected client color profile onto termenv.
 func termenvProfile(p colorprofile.Profile) termenv.Profile {
 	switch p {
 	case colorprofile.TrueColor:

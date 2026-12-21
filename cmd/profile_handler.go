@@ -25,7 +25,6 @@ var profileNavItems = []string{"Test History", "User Settings", "Change Password
 
 var profileSparkBlocks = []rune{'▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'}
 
-// ProfileHandler shows the user's typing analytics next to a navigation menu.
 type ProfileHandler struct {
 	*BaseStateHandler
 	cursor int
@@ -174,7 +173,6 @@ func (h *ProfileHandler) leftPane(m *model, user *database.ApplicationUser, widt
 	return h.fitLines(lines, width, height)
 }
 
-// centerLines centers each line in the pane and pads the block vertically.
 func centerLines(lines []string, width, height int) []string {
 	topPad := max((height-len(lines))/2, 0)
 
@@ -204,7 +202,6 @@ func (h *ProfileHandler) navLines(styles Styles, width int) []string {
 	return append(lines, "", style("enter: open", styles.toEnter), style("esc: back", styles.toEnter))
 }
 
-// fitLines truncates each line to width and the block to height.
 func (h *ProfileHandler) fitLines(lines []string, width, height int) []string {
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
@@ -216,7 +213,6 @@ func (h *ProfileHandler) fitLines(lines []string, width, height int) []string {
 	return out
 }
 
-// load fetches the retained history and the lifetime counters.
 func (h *ProfileHandler) load(m *model, user *database.ApplicationUser) ([]database.TestRecord, database.LifetimeStats, error) {
 	if m.stores.History == nil {
 		return nil, database.LifetimeStats{}, nil
@@ -355,7 +351,6 @@ func profileTestSuffix(n int) string {
 	return " tests"
 }
 
-// profileDuration renders a typed-time total like "3h 12m".
 func profileDuration(d time.Duration) string {
 	if d <= 0 {
 		return "0m"

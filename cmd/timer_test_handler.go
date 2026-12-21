@@ -78,7 +78,9 @@ func (h *TimerTestHandler) Render(m *model) string {
 	header := style(h.timer.timer.View(), m.styles.themeFunc)
 	footer := style("ctrl+r to restart, esc to menu", m.styles.toEnter)
 
-	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer) + "\n"
+	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
+	m.cursor = cursor
+	return content + "\n"
 }
 
 func (h *TimerTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {

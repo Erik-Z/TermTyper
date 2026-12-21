@@ -9,15 +9,12 @@ import (
 	"unicode"
 )
 
-// KeyPress is one entry in a test's keystroke record.
 // Key is the typed rune, or '\b' for a deletion.
 type KeyPress struct {
 	Key       rune
 	Timestamp int64 // milliseconds since the test started
 }
 
-// InputResult reports what the last accepted input did, so callers can react
-// without reading the engine's state.
 type InputResult struct {
 	First    bool // first accepted input of the test
 	Mistake  bool // the input did not match the target
@@ -124,7 +121,6 @@ func (e *Engine) CtrlBackspace(at time.Duration) {
 	}
 }
 
-// accept appends r to the buffer and reports the first input.
 func (e *Engine) accept(r rune) InputResult {
 	res := InputResult{}
 	if !e.started {
@@ -136,8 +132,6 @@ func (e *Engine) accept(r rune) InputResult {
 	return res
 }
 
-// Done reports whether every target rune has been typed and the last one was
-// correct.
 func (e *Engine) Done() bool {
 	return !e.zen &&
 		len(e.input) > 0 &&
@@ -145,7 +139,6 @@ func (e *Engine) Done() bool {
 		!e.mistakes[len(e.input)-1]
 }
 
-// IsZen reports whether this engine runs in zen mode.
 func (e *Engine) IsZen() bool { return e.zen }
 
 // Input returns the runes typed so far. The slice is read-only for callers.
@@ -158,7 +151,6 @@ func (e *Engine) Target() []rune { return e.target }
 // input.
 func (e *Engine) Cursor() int { return len(e.input) }
 
-// Mistakes returns the sorted positions of the current mistakes.
 func (e *Engine) Mistakes() []int {
 	positions := make([]int, 0, len(e.mistakes))
 	for pos := range e.mistakes {

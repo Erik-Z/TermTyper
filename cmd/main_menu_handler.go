@@ -54,8 +54,6 @@ func NewMainMenuHandler(user *database.ApplicationUser, m *model) *MainMenuHandl
 	}
 }
 
-// OnEnter looks up the player's level from their lifetime counters. Guests and
-// failed lookups simply leave the level out.
 func (h *MainMenuHandler) OnEnter(context *StateContext) tea.Cmd {
 	h.level = 0
 	user := h.currentUser

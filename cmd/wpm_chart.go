@@ -40,13 +40,11 @@ func (wc *WPMChartBubble) View() string {
 
 	var result strings.Builder
 
-	// Title
 	title := wc.style.Copy().Bold(true).Render("WPM Progress Chart")
 	result.WriteString(title + "\n")
 
 	result.WriteString(strings.Repeat("─", wc.width+8) + "\n") // +8 for Y-axis labels
 
-	// Find min/max for scaling
 	min, max := wc.data[0], wc.data[0]
 	for _, wpm := range wc.data {
 		if wpm < min {
@@ -62,7 +60,6 @@ func (wc *WPMChartBubble) View() string {
 	}
 
 	for y := wc.height - 1; y >= 0; y-- {
-		// Y-axis label
 		if wc.showYAxis {
 			yValue := min + (float64(y)/float64(wc.height-1))*(max-min)
 			yLabel := fmt.Sprintf("%5.0f", yValue)
@@ -71,7 +68,6 @@ func (wc *WPMChartBubble) View() string {
 			result.WriteString("     │")
 		}
 
-		// Chart content
 		for x := 0; x < wc.width; x++ {
 			// Spread every data point across the whole width: a short series
 			// repeats, a long one is sampled.
@@ -80,7 +76,6 @@ func (wc *WPMChartBubble) View() string {
 				dataIdx = x * (len(wc.data) - 1) / (wc.width - 1)
 			}
 
-			// Scale the WPM value to chart height
 			normalizedY := (wc.data[dataIdx] - min) / (max - min)
 			chartY := int(normalizedY * float64(wc.height-1))
 

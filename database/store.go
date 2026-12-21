@@ -133,8 +133,6 @@ func (s *SQLiteStore) UpdateDisplayName(userID int64, displayName string) error 
 	return err
 }
 
-// ChangePassword verifies the current password before storing a freshly
-// salted hash of the new one.
 func (s *SQLiteStore) ChangePassword(userID int64, currentPassword, newPassword string) error {
 	var hashedPassword, salt string
 	err := s.db.QueryRow("SELECT password, salt FROM users WHERE id = ?", userID).Scan(&hashedPassword, &salt)

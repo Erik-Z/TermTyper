@@ -13,7 +13,6 @@ type TestSetting interface {
 	IsDirty(cfg *database.UserConfig) bool
 	Commit(cfg *database.UserConfig)
 
-	// The palette browses every setting as a flat list of choices.
 	Label() string
 	Choices() []string
 	Selected() int
@@ -43,8 +42,6 @@ type LanguageSettings struct {
 	selectionCursor int
 }
 
-// newSettings returns one setting per configurable option, cursors aligned
-// with the saved config.
 func newSettings(cfg *database.UserConfig) []TestSetting {
 	wordCountSelection := []int{15, 30, 45, 60}
 	timerSelection := []int{15, 30, 60, 120}

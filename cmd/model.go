@@ -6,6 +6,7 @@ import (
 
 	"charm.land/bubbles/v2/stopwatch"
 	"charm.land/bubbles/v2/timer"
+	tea "charm.land/bubbletea/v2"
 	"github.com/muesli/termenv"
 )
 
@@ -18,6 +19,7 @@ type model struct {
 	termProfile     termenv.Profile
 	foregroundColor termenv.Color
 	palette         *PaletteHandler
+	cursor          *tea.Cursor
 }
 
 type State interface{}
@@ -42,7 +44,6 @@ type StringStyle func(string) termenv.Style
 type Styles struct {
 	correct    StringStyle
 	mistake    StringStyle
-	cursor     StringStyle
 	toEnter    StringStyle
 	themeFunc  StringStyle
 	themeColor string

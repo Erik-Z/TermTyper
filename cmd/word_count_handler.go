@@ -77,7 +77,9 @@ func (h *WordCountTestHandler) Render(m *model) string {
 	header := style(strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64)+"s", m.styles.themeFunc)
 	footer := style("ctrl+r to restart, esc to menu", m.styles.toEnter)
 
-	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
+	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
+	m.cursor = cursor
+	return content
 }
 
 func (h *WordCountTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {

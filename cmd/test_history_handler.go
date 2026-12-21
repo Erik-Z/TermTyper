@@ -22,7 +22,6 @@ func NewTestHistoryHandler() *TestHistoryHandler {
 	return &TestHistoryHandler{BaseStateHandler: NewBaseStateHandler(StateTestHistory)}
 }
 
-// OnEnter loads the retained history once.
 func (h *TestHistoryHandler) OnEnter(context *StateContext) tea.Cmd {
 	h.loaded = false
 	h.err = nil
@@ -46,7 +45,6 @@ func (h *TestHistoryHandler) OnEnter(context *StateContext) tea.Cmd {
 	return nil
 }
 
-// pageRows is how many records one page shows at the current height.
 func (h *TestHistoryHandler) pageRows(m *model) int {
 	return max(m.height-2-3, 1) // header, hint and one row minimum
 }

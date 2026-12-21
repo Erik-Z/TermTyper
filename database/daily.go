@@ -12,7 +12,6 @@ var ErrDailyAttemptExists = errors.New("daily challenge already attempted")
 // ErrInvalidPassword means the supplied current password did not match.
 var ErrInvalidPassword = errors.New("current password is incorrect")
 
-// DailyEntry is one player's daily challenge result.
 type DailyEntry struct {
 	UserID   int64
 	Name     string

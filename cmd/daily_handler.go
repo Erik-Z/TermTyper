@@ -36,10 +36,8 @@ func NewDailyHandler() *DailyHandler {
 	return &DailyHandler{BaseStateHandler: NewBaseStateHandler(StateDaily)}
 }
 
-// Init starts the countdown clock.
 func (h *DailyHandler) Init() tea.Cmd { return dailyTick() }
 
-// OnEnter loads today's attempt and yesterday's top once.
 func (h *DailyHandler) OnEnter(context *StateContext) tea.Cmd {
 	h.loaded = false
 	h.err = nil
@@ -157,7 +155,6 @@ func (h *DailyHandler) Render(m *model) string {
 	return screen.Place(strings.Join(lines, "\n"))
 }
 
-// formatCountdown renders a duration as HH:MM:SS.
 func formatCountdown(d time.Duration) string {
 	if d < 0 {
 		d = 0
@@ -166,7 +163,6 @@ func formatCountdown(d time.Duration) string {
 	return fmt.Sprintf("%02d:%02d:%02d", total/3600, (total%3600)/60, total%60)
 }
 
-// DailyChallengeHandler is one run through the day's passage.
 type DailyChallengeHandler struct {
 	*BaseStateHandler
 	engine    *typing.Engine
@@ -229,7 +225,6 @@ func (h *DailyChallengeHandler) HandleInput(msg tea.Msg, context *StateContext) 
 	return h, tea.Batch(commands...)
 }
 
-// finish measures the run and records the one attempt of the day.
 func (h *DailyChallengeHandler) finish(context *StateContext) {
 	elapsed := h.stopwatch.Elapsed()
 	h.stopwatch.isRunning = false
@@ -281,5 +276,7 @@ func (h *DailyChallengeHandler) Render(m *model) string {
 	header := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc)
 	footer := style("esc: back · type the passage exactly", m.styles.toEnter)
 
-	return NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
+	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
+	m.cursor = cursor
+	return content
 }

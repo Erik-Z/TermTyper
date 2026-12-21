@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// LeaderboardEntry is one player's best test in a mode and window.
 type LeaderboardEntry struct {
 	UserID     int64
 	Name       string

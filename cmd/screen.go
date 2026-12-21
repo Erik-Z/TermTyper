@@ -8,6 +8,7 @@ import (
 	"strings"
 	"termtyper/typing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/reflow/indent"
@@ -37,21 +38,17 @@ func NewScreen(width, height int, styles Styles) Screen {
 // InnerWidth is the area inside the app frame.
 func (s Screen) InnerWidth() int { return max(s.width-2, 0) }
 
-// InnerHeight is the area inside the app frame.
 func (s Screen) InnerHeight() int { return max(s.height-2, 0) }
 
-// tooSmall reports whether the terminal cannot show a usable screen.
 func (s Screen) tooSmall() bool {
 	return s.width < minScreenWidth || s.height < minScreenHeight
 }
 
-// tooSmallMessage is the honest state below the floor.
 func (s Screen) tooSmallMessage() string {
 	msg := fmt.Sprintf("Terminal too small (%dx%d)", s.width, s.height)
 	return ansi.Truncate(msg, s.InnerWidth(), "…")
 }
 
-// Place centers content in the frame interior.
 func (s Screen) Place(content string) string {
 	if s.InnerWidth() <= 0 || s.InnerHeight() <= 0 {
 		return ""
@@ -62,7 +59,6 @@ func (s Screen) Place(content string) string {
 	return lipgloss.Place(s.InnerWidth(), s.InnerHeight(), lipgloss.Center, lipgloss.Center, content)
 }
 
-// Pad fills the frame interior with content from the top left.
 func (s Screen) Pad(content string) string {
 	if s.InnerWidth() <= 0 || s.InnerHeight() <= 0 {
 		return ""
@@ -73,16 +69,17 @@ func (s Screen) Pad(content string) string {
 	return lipgloss.Place(s.InnerWidth(), s.InnerHeight(), lipgloss.Left, lipgloss.Top, content)
 }
 
-// RenderTest renders one test screen: the paragraph with its cursor, a header
-// above it and a footer below it when one is given.
-func (s Screen) RenderTest(engine *typing.Engine, header, footer string) string {
+func (s Screen) RenderTest(engine *typing.Engine, header, footer string) (string, *tea.Cursor) {
+	if s.tooSmall() {
+		return s.Place(""), nil
+	}
 	if engine.IsZen() {
 		return s.renderZen(engine, header, footer)
 	}
 	return s.renderStandard(engine, header, footer)
 }
 
-func (s Screen) renderStandard(engine *typing.Engine, header, footer string) string {
+func (s Screen) renderStandard(engine *typing.Engine, header, footer string) (string, *tea.Cursor) {
 	termWidth, termHeight := s.InnerWidth(), s.InnerHeight()
 
 	paragraph := renderEngineParagraph(engine, s.lineLimit(), s.styles)
@@ -104,10 +101,14 @@ func (s Screen) renderStandard(engine *typing.Engine, header, footer string) str
 		screen += lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, footer)
 	}
 
-	return screen
+	line, column := wrappedOffset(lines, engine.Cursor())
+	top := max(termHeight/2-3, 0)
+	cursor := tea.NewCursor(int(indentBy)+column, top+2+line-max(cursorLine-1, 0))
+
+	return screen, cursor
 }
 
-func (s Screen) renderZen(engine *typing.Engine, header, footer string) string {
+func (s Screen) renderZen(engine *typing.Engine, header, footer string) (string, *tea.Cursor) {
 	termHeight := s.InnerHeight()
 
 	paragraph := renderEngineZenParagraph(engine, s.lineLimit(), s.styles)
@@ -121,23 +122,45 @@ func (s Screen) renderZen(engine *typing.Engine, header, footer string) string {
 		screen += "\n\n\n" + footer
 	}
 
-	return s.Place(screen)
+	// The whole block is centered, so the cursor is offset with it.
+	screenLines := strings.Split(screen, "\n")
+	offsetX := max((s.InnerWidth()-widestLineWidth(screenLines))/2, 0)
+	offsetY := max((s.InnerHeight()-len(screenLines))/2, 0)
+
+	line, column := wrappedOffset(lines, engine.Cursor())
+	top := max(termHeight/2-3, 0)
+	cursor := tea.NewCursor(offsetX+column, offsetY+top+2+line-max(cursorLine-1, 0))
+
+	return s.Place(screen), cursor
 }
 
-// lineLimit is the paragraph width for the current terminal width.
 func (s Screen) lineLimit() int {
 	termWidth := s.width - 2
 	reactiveLimit := (termWidth * 6) / 10
 	return int(math.Min(float64(maxLineLen), math.Max(float64(minLineLen), float64(reactiveLimit))))
 }
 
+// wrappedOffset maps a plain-text offset in the paragraph onto its wrapped
+// line and column. The wrapper keeps the breakpoint space at the end of the
+// line, so the line lengths already cover the whole paragraph.
+func wrappedOffset(lines []string, offset int) (line, column int) {
+	pos := 0
+	for i, l := range lines {
+		n := len([]rune(dropAnsiCodes(l)))
+		if offset < pos+n || i == len(lines)-1 {
+			return i, min(max(offset-pos, 0), n)
+		}
+		pos += n
+	}
+	return 0, 0
+}
 func renderEngineParagraph(engine *typing.Engine, lineLimit int, styles Styles) string {
 	return renderParagraphParts(engine.Input(), engine.Target(), engine.Mistakes(), lineLimit, styles)
 }
 
 func renderEngineZenParagraph(engine *typing.Engine, lineLimit int, styles Styles) string {
 	paragraph := renderInputZenMode(engine.Input(), styles)
-	paragraph += renderCursorZenMode(styles)
+	paragraph += renderCursorZenMode()
 
 	return wrapParagraph(paragraph, lineLimit)
 }
@@ -184,11 +207,11 @@ func renderInput(input []rune, mistakesAt []int, target []rune, styles Styles) s
 
 func renderCursor(input, target []rune, styles Styles) string {
 	if len(input) == len(target) {
-		return style(" ", styles.cursor)
+		return " "
 	}
-	cursorLetter := target[len(input) : len(input)+1]
-
-	return style(string(cursorLetter), styles.cursor)
+	// The cursor cell is still untyped text: keep the untyped style so it
+	// doesn't read as a typed letter when the terminal cursor blinks off.
+	return style(string(target[len(input)]), styles.toEnter)
 }
 
 func renderWordsToEnter(input, target []rune, styles Styles) string {
@@ -202,8 +225,8 @@ func renderWordsToEnter(input, target []rune, styles Styles) string {
 	return styleAll(wordsToEnter, styles.toEnter)
 }
 
-func renderCursorZenMode(styles Styles) string {
-	return style(" ", styles.cursor)
+func renderCursorZenMode() string {
+	return " "
 }
 
 func renderInputZenMode(input []rune, styles Styles) string {
@@ -311,7 +334,6 @@ func averageLineLen(lines []string) int {
 	return averageStringLen(lines)
 }
 
-// widestLineWidth is the widest line in cells, ANSI stripped.
 func widestLineWidth(lines []string) int {
 	widest := 0
 	for _, line := range lines {

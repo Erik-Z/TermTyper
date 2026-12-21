@@ -20,18 +20,22 @@ func (m model) View() tea.View {
 	m.session.mu.Lock()
 	defer m.session.mu.Unlock()
 
+	m.cursor = nil
 	content := m.stateMachine.Render(&m)
 	if m.palette != nil {
 		content = m.palette.Overlay(content, &m)
+		m.cursor = nil
 	}
 
 	v := tea.NewView(frame(content, m.width, m.height, m.styles))
+	if m.cursor != nil {
+		// The frame adds one cell around the screen.
+		v.Cursor = tea.NewCursor(m.cursor.X+1, m.cursor.Y+1)
+	}
 	v.AltScreen = true
 	return v
 }
 
-// frame fits content to the screen and draws the app border around it in the
-// current theme color.
 func frame(content string, width, height int, styles Styles) string {
 	inner := NewScreen(width, height, styles).Pad(content)
 

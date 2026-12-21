@@ -32,7 +32,6 @@ func TestGenerateWithPunctuation(t *testing.T) {
 		t.Error("Generated text should contain punctuation")
 	}
 
-	// Check that parentheses are balanced
 	openParens := strings.Count(resultStr, "(")
 	closeParens := strings.Count(resultStr, ")")
 	if openParens != closeParens {
@@ -44,7 +43,6 @@ func TestGenerateWithPunctuation(t *testing.T) {
 		t.Errorf("Unbalanced quotes: %d quotes (should be even)", quotes)
 	}
 
-	// Check that parentheses and quotes have proper spacing
 	// There should be a space before opening ( and "
 	runes := []rune(resultStr)
 	insideQuotes := false
@@ -61,7 +59,6 @@ func TestGenerateWithPunctuation(t *testing.T) {
 			}
 		}
 		if r == '(' {
-			// Opening parenthesis - should have space before it
 			if i > 0 && runes[i-1] != ' ' && runes[i-1] != '"' {
 				t.Errorf("Missing space before '(' at position %d: ...%s...", i, resultStr[max(0, i-10):min(len(resultStr), i+10)])
 			}
@@ -93,7 +90,6 @@ func TestCapitalizationAfterEndPunct(t *testing.T) {
 
 	t.Logf("Generated text: %s", resultStr)
 
-	// Check that words after sentence-ending punctuation are capitalized
 	runes := []rune(resultStr)
 	for i := 0; i < len(runes)-1; i++ {
 		if runes[i] == '.' || runes[i] == '!' || runes[i] == '?' {

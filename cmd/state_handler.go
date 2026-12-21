@@ -5,7 +5,6 @@ import (
 )
 
 type StateHandler interface {
-	// HandleInput processes input for the current state and returns a new handler and command if needed
 	HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd)
 
 	Render(m *model) string

@@ -9,6 +9,7 @@ type UserStore interface {
 	EmailExists(email string) (bool, error)
 	UpdateDisplayName(userID int64, displayName string) error
 	ChangePassword(userID int64, currentPassword, newPassword string) error
+	FindOrCreateSteamUser(steamID uint64, name string) (*ApplicationUser, error)
 }
 
 // ConfigStore is the settings slice of the store.

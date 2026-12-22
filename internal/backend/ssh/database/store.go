@@ -1,7 +1,9 @@
 package database
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"termtyper/internal/ports"
@@ -115,6 +117,75 @@ func (s *SQLiteStore) EmailExists(email string) (bool, error) {
 func (s *SQLiteStore) UpdateDisplayName(userID int64, displayName string) error {
 	_, err := s.db.Exec("UPDATE users SET display_name = ? WHERE id = ?", displayName, userID)
 	return err
+}
+
+// FindOrCreateSteamUser maps a SteamID onto a local account row, creating one
+// on first login. Steam accounts get an unusable random password.
+func (s *SQLiteStore) FindOrCreateSteamUser(steamID uint64, name string) (*ports.ApplicationUser, error) {
+	var (
+		id          int64
+		email       string
+		displayName string
+	)
+	err := s.db.QueryRow("SELECT id, email, display_name FROM users WHERE steam_id = ?", steamID).Scan(&id, &email, &displayName)
+	if err == nil {
+		if name != "" && displayName != name {
+			if err := s.UpdateDisplayName(id, name); err == nil {
+				displayName = name
+			}
+		}
+		config, err := s.Config(id)
+		if err != nil {
+			return nil, err
+		}
+		return &ports.ApplicationUser{Id: id, Username: email, DisplayName: displayName, Config: &config}, nil
+	}
+	if err != sql.ErrNoRows {
+		return nil, err
+	}
+
+	// First Steam login: create a local row tied to the SteamID.
+	salt, err := generateSalt()
+	if err != nil {
+		return nil, err
+	}
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return nil, err
+	}
+	hash, err := hashPassword(base64.StdEncoding.EncodeToString(secret), salt)
+	if err != nil {
+		return nil, err
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	email = fmt.Sprintf("steam-%d@local", steamID)
+	result, err := tx.Exec(
+		"INSERT INTO users (email, password, salt, display_name, steam_id) VALUES (?, ?, ?, ?, ?)",
+		email, hash, salt, name, steamID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	id, err = result.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+
+	config, err := updateConfigTx(tx, id, ports.DefaultConfig)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	return &ports.ApplicationUser{Id: id, Username: email, DisplayName: name, Config: config}, nil
 }
 
 func (s *SQLiteStore) ChangePassword(userID int64, currentPassword, newPassword string) error {

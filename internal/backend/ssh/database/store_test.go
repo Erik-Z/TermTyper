@@ -112,3 +112,32 @@ func TestConfigRoundTrip(t *testing.T) {
 		t.Error("expected validation error for an invalid config")
 	}
 }
+
+func TestFindOrCreateSteamUser(t *testing.T) {
+	store := setupTestStore(t)
+	const steamID = uint64(76561198158280087)
+
+	user, err := store.FindOrCreateSteamUser(steamID, "Leafbright")
+	if err != nil {
+		t.Fatalf("FindOrCreateSteamUser failed: %v", err)
+	}
+	if user.Id <= 0 || user.DisplayName != "Leafbright" || user.Config == nil {
+		t.Fatalf("user = %+v", user)
+	}
+
+	again, err := store.FindOrCreateSteamUser(steamID, "Leafbright")
+	if err != nil {
+		t.Fatalf("FindOrCreateSteamUser failed: %v", err)
+	}
+	if again.Id != user.Id {
+		t.Errorf("second login created a new row: %d vs %d", again.Id, user.Id)
+	}
+
+	renamed, err := store.FindOrCreateSteamUser(steamID, "New Persona")
+	if err != nil {
+		t.Fatalf("FindOrCreateSteamUser failed: %v", err)
+	}
+	if renamed.DisplayName != "New Persona" {
+		t.Errorf("display name = %q, want the Steam persona", renamed.DisplayName)
+	}
+}

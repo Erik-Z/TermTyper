@@ -57,12 +57,19 @@ func newModel(identity steam.Identity, done <-chan struct{}) tea.Model {
 	session := &ports.Session{
 		LastActivity: time.Now(),
 		User: &ports.ApplicationUser{
-			// No account row: the desktop client plays locally.
 			Id:          -1,
 			Username:    identity.Name,
 			DisplayName: identity.Name,
 			Config:      &config,
 		},
+	}
+
+	// Steam identity maps onto a local account row so profiles, history and
+	// leaderboards treat the player as signed in.
+	if identity.SteamID != 0 {
+		if user, err := stores.Users.FindOrCreateSteamUser(identity.SteamID, identity.Name); err == nil {
+			session.User = user
+		}
 	}
 
 	// Pump Steam callbacks from inside Bubble Tea, without the game package

@@ -239,7 +239,7 @@ func (h *RaceHandler) handleKey(msg tea.KeyPressMsg, context *StateContext) (Sta
 					h.phase = raceDone
 				}
 			} else if !h.ai {
-				h.player.Progress(len(h.engine.Input()), h.engine.Outcome(elapsed).WPM)
+				h.player.Progress(h.engine.Progress(), h.engine.Outcome(elapsed).WPM)
 			}
 		}
 
@@ -587,7 +587,7 @@ func (h *RaceHandler) selfPercent() int {
 	if h.engine == nil || len(h.engine.Target()) == 0 {
 		return 0
 	}
-	return len(h.engine.Input()) * 100 / len(h.engine.Target())
+	return h.engine.Progress() * 100 / len(h.engine.Target())
 }
 
 func (h *RaceHandler) oppPercent() int {

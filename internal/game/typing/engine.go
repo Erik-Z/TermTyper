@@ -136,7 +136,18 @@ func (e *Engine) Done() bool {
 	return !e.zen &&
 		len(e.input) > 0 &&
 		len(e.input) == len(e.target) &&
-		!e.mistakes[len(e.input)-1]
+		len(e.mistakes) == 0
+}
+
+func (e *Engine) Progress() int {
+	if e.zen {
+		return len(e.input)
+	}
+	n := 0
+	for n < len(e.input) && n < len(e.target) && e.input[n] == e.target[n] {
+		n++
+	}
+	return n
 }
 
 func (e *Engine) IsZen() bool { return e.zen }

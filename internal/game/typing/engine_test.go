@@ -329,3 +329,41 @@ func TestWPMEachSecondIsDerivedFromRecord(t *testing.T) {
 		}
 	}
 }
+
+func TestDoneNeedsACorrectBuffer(t *testing.T) {
+	e := New([]rune("hi"))
+	e.Apply('x', 0)
+	e.Apply('i', 0)
+
+	if e.Done() {
+		t.Error("Done() = true with an uncorrected mistake, want false")
+	}
+
+	e.Backspace(0)
+	e.Backspace(0)
+	e.Apply('h', 0)
+	e.Apply('i', 0)
+
+	if !e.Done() {
+		t.Error("Done() = false after correcting the mistake, want true")
+	}
+}
+
+func TestProgressIgnoresMistakes(t *testing.T) {
+	e := New([]rune("abc"))
+	e.Apply('a', 0)
+	e.Apply('x', 0) // mistake at position 1
+	e.Apply('c', 0)
+
+	if got := e.Progress(); got != 1 {
+		t.Errorf("Progress() = %d, want 1 (a mistake must not advance it)", got)
+	}
+
+	e.Backspace(0) // drop the wrong c
+	e.Backspace(0) // drop the wrong x
+	e.Apply('b', 0)
+
+	if got := e.Progress(); got != 2 {
+		t.Errorf("Progress() = %d, want 2 after correcting", got)
+	}
+}

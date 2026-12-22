@@ -2,6 +2,7 @@ package ebitenwindow
 
 import (
 	"bytes"
+	_ "embed"
 	"errors"
 	"fmt"
 	"image/color"
@@ -11,7 +12,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
-	"golang.org/x/image/font/gofont/gomono"
 )
 
 const (
@@ -29,8 +29,13 @@ const (
 var (
 	defaultForeground = color.RGBA{0xe6, 0xe6, 0xe6, 0xff}
 	defaultBackground = color.RGBA{0x0f, 0x11, 0x17, 0xff}
-	cursorColor       = color.RGBA{0xc0, 0x7c, 0xf0, 0xff}
 )
+
+// monoFont is DejaVu Sans Mono: broad Unicode coverage for the box drawing,
+// blocks, arrows and symbols the TUI uses (Go Mono lacks many of them).
+//
+//go:embed fonts/DejaVuSansMono.ttf
+var monoFont []byte
 
 // Config wires one window to one terminal screen.
 type Config struct {
@@ -56,6 +61,7 @@ type Game struct {
 	scale  int
 
 	cellW, cellH float64
+	viewW, viewH int
 	lastCols     int
 	lastRows     int
 }
@@ -66,7 +72,7 @@ func NewGame(cfg Config) (*Game, error) {
 	if cfg.Screen == nil {
 		return nil, errors.New("ebitenwindow: nil screen")
 	}
-	source, err := text.NewGoTextFaceSource(bytes.NewReader(gomono.TTF))
+	source, err := text.NewGoTextFaceSource(bytes.NewReader(monoFont))
 	if err != nil {
 		return nil, fmt.Errorf("ebitenwindow: load monospace font: %w", err)
 	}
@@ -94,9 +100,11 @@ func (g *Game) setScale(scale int) {
 	g.cellH = math.Max(1, math.Ceil(metrics.HAscent+metrics.HDescent))
 }
 
-// gridSize is how many cells fit in the window at the current scale.
+// gridSize is how many cells fit in the drawable area at the current scale.
+// It uses the size Layout reports (the real drawable), not the window size,
+// which diverge on scaled displays.
 func (g *Game) gridSize() (cols, rows int) {
-	width, height := ebiten.WindowSize()
+	width, height := g.viewW, g.viewH
 	if width <= 0 || height <= 0 {
 		width, height = defaultWindowWidth, defaultWindowHeight
 	}
@@ -158,7 +166,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 			start := col
 			fg, bg, attr := cell.Fg, cell.Bg, cell.Attr
-			run := make([]rune, 0, 16)
+			run := make([]string, 0, 16)
 			for col < snap.Cols {
 				next := snap.At(row, col)
 				if next.Width == 0 {
@@ -168,28 +176,35 @@ func (g *Game) Draw(screen *ebiten.Image) {
 				if next.Fg != fg || next.Bg != bg || next.Attr != attr {
 					break
 				}
-				run = append(run, next.Rune)
-				run = append(run, next.Comb...)
+				run = append(run, string(next.Rune)+string(next.Comb))
 				col++
 			}
-			g.drawRun(screen, row, start, col-start, string(run), fg, bg, attr)
+			g.drawRun(screen, row, start, run, fg, bg, attr)
 		}
 	}
 
 	if snap.CursorVisible {
-		x := float32(float64(snap.CursorX) * g.cellW)
-		y := float32(float64(snap.CursorY) * g.cellH)
-		thickness := float32(max(1, g.scale/2))
-		vector.StrokeRect(screen, x, y, float32(g.cellW), float32(g.cellH), thickness, cursorColor, false)
+		// A terminal cursor is a block: fill the cell and invert its glyph.
+		x := float64(snap.CursorX) * g.cellW
+		y := float64(snap.CursorY) * g.cellH
+		vector.DrawFilledRect(screen, float32(x), float32(y), float32(g.cellW), float32(g.cellH), defaultForeground, false)
+
+		if cell := snap.At(snap.CursorY, snap.CursorX); cell.Width > 0 {
+			op := &text.DrawOptions{}
+			op.GeoM.Translate(x, y)
+			op.ColorScale.ScaleWithColor(defaultBackground)
+			text.Draw(screen, string(cell.Rune)+string(cell.Comb), g.face, op)
+		}
 	}
 }
 
-// drawRun draws cells consecutive cells starting at column col on row, all
-// sharing one style.
-func (g *Game) drawRun(dst *ebiten.Image, row, col, cells int, s string, fg, bg Color, attr Attr) {
+// drawRun draws consecutive cells starting at column col on row, all sharing
+// one style. Each cell is drawn at its own grid position: drawing the run as
+// one string would advance by the font advance and drift away from the grid.
+func (g *Game) drawRun(dst *ebiten.Image, row, col int, cells []string, fg, bg Color, attr Attr) {
 	x := float64(col) * g.cellW
 	y := float64(row) * g.cellH
-	width := float64(cells) * g.cellW
+	width := float64(len(cells)) * g.cellW
 
 	fgColor := resolveColor(fg, defaultForeground)
 	bgColor := resolveColor(bg, defaultBackground)
@@ -201,21 +216,25 @@ func (g *Game) drawRun(dst *ebiten.Image, row, col, cells int, s string, fg, bg 
 		vector.DrawFilledRect(dst, float32(x), float32(y), float32(width), float32(g.cellH), bgColor, false)
 	}
 
-	op := &text.DrawOptions{}
-	op.GeoM.Translate(x, y)
-	op.ColorScale.ScaleWithColor(fgColor)
-	if attr&AttrFaint != 0 && attr&AttrBold == 0 {
-		op.ColorScale.ScaleAlpha(0.55)
-	}
-	text.Draw(dst, s, g.face, op)
+	for i, s := range cells {
+		cellX := x + float64(i)*g.cellW
 
-	if attr&AttrBold != 0 {
-		// text v2 has no bold face for a single font: a one pixel offset
-		// double draw is a cheap approximation.
-		bold := &text.DrawOptions{}
-		bold.GeoM.Translate(x+1, y)
-		bold.ColorScale.ScaleWithColor(fgColor)
-		text.Draw(dst, s, g.face, bold)
+		op := &text.DrawOptions{}
+		op.GeoM.Translate(cellX, y)
+		op.ColorScale.ScaleWithColor(fgColor)
+		if attr&AttrFaint != 0 && attr&AttrBold == 0 {
+			op.ColorScale.ScaleAlpha(0.55)
+		}
+		text.Draw(dst, s, g.face, op)
+
+		if attr&AttrBold != 0 {
+			// text v2 has no bold face for a single font: a one pixel offset
+			// double draw is a cheap approximation.
+			bold := &text.DrawOptions{}
+			bold.GeoM.Translate(cellX+1, y)
+			bold.ColorScale.ScaleWithColor(fgColor)
+			text.Draw(dst, s, g.face, bold)
+		}
 	}
 	if attr&AttrUnderline != 0 {
 		thickness := float32(max(1, g.scale))
@@ -224,7 +243,9 @@ func (g *Game) drawRun(dst *ebiten.Image, row, col, cells int, s string, fg, bg 
 	}
 }
 
-// Layout implements ebiten.Game: one logical pixel per window pixel.
+// Layout implements ebiten.Game: one logical pixel per window pixel. The size
+// is kept for the grid calculation.
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
-	return max(outsideWidth, 1), max(outsideHeight, 1)
+	g.viewW, g.viewH = max(outsideWidth, 1), max(outsideHeight, 1)
+	return g.viewW, g.viewH
 }

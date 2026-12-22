@@ -113,13 +113,21 @@ func (h *PaletteHandler) apply(context *StateContext) (bool, tea.Cmd) {
 	return true, nil
 }
 
-func (h *PaletteHandler) Overlay(content string, m *model) string {
+// Overlay draws the palette centered on a blank screen, inside the app frame.
+// The screen behind is cleared: fragments of it peeking around the modal read
+// as rendering glitches.
+func (h *PaletteHandler) Overlay(m *model) string {
 	innerWidth, innerHeight := m.width-2, m.height-2
 	if innerWidth < 1 || innerHeight < 1 {
-		return content
+		return ""
 	}
 
-	base := lipgloss.Place(innerWidth, innerHeight, lipgloss.Left, lipgloss.Top, content)
+	blank := strings.Repeat(" ", innerWidth)
+	rows := make([]string, innerHeight)
+	for i := range rows {
+		rows[i] = blank
+	}
+	base := strings.Join(rows, "\n")
 	box := h.box(m, innerWidth, innerHeight)
 
 	x := max((innerWidth-lipgloss.Width(box))/2, 0)

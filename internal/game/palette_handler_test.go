@@ -124,9 +124,7 @@ func TestPaletteOverlayFillsTheFrame(t *testing.T) {
 
 	for _, size := range [][2]int{{80, 24}, {60, 20}} {
 		m.width, m.height = size[0], size[1]
-		base := NewMainMenuHandler(m.session.User, m).Render(m)
-
-		out := h.Overlay(base, m)
+		out := h.Overlay(m)
 		innerWidth, innerHeight := m.width-2, m.height-2
 
 		lines := strings.Split(out, "\n")

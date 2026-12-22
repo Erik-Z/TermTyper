@@ -23,7 +23,7 @@ func (m model) View() tea.View {
 	m.cursor = nil
 	content := m.stateMachine.Render(&m)
 	if m.palette != nil {
-		content = m.palette.Overlay(content, &m)
+		content = m.palette.Overlay(&m)
 		m.cursor = nil
 	}
 

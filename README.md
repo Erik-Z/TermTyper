@@ -29,14 +29,14 @@ A terminal typing test — play it locally or over SSH.
 ## Run it
 
 ```sh
-go run .        # play locally
+go run ./cmd/ssh-server        # play locally
 ```
 
 ### Play over SSH
 
 ```sh
-go run . serve                  # serves on localhost:22222
-go run . serve --host network   # reachable from the network
+go run ./cmd/ssh-server serve                  # serves on localhost:22222
+go run ./cmd/ssh-server serve --host network   # reachable from the network
 ```
 
 Then connect from any terminal:

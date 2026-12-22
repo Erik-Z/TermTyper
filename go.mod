@@ -9,12 +9,17 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	charm.land/ssh v0.4.3
 	charm.land/wish/v2 v2.0.6
+	github.com/ebitengine/purego v0.11.3
+	github.com/getsentry/sentry-go v0.50.1
 	github.com/go-playground/validator v9.31.0+incompatible
 	github.com/golang-migrate/migrate/v4 v4.20.1
+	github.com/hajimehoshi/ebiten/v2 v2.10.7
+	github.com/hajimehoshi/go-steamworks v0.0.0-20261103105915-3c9223e7e328
 	github.com/muesli/reflow v0.3.0
 	github.com/muesli/termenv v0.16.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/crypto v0.62.0
+	golang.org/x/image v0.45.0
 	golang.org/x/term v0.49.0
 	golang.org/x/time v0.16.0
 	modernc.org/sqlite v1.64.0
@@ -23,9 +28,12 @@ require (
 require (
 	github.com/bits-and-blooms/bitset v1.30.0 // indirect
 	github.com/charmbracelet/x/xpty v0.1.4 // indirect
-	github.com/getsentry/sentry-go v0.50.1 // indirect
+	github.com/ebitengine/gomobile v0.0.0-20260820040257-d11f821a26a6 // indirect
+	github.com/ebitengine/hideconsole v1.0.0 // indirect
+	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
 	github.com/pires/go-proxyproto v0.16.0 // indirect
+	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )

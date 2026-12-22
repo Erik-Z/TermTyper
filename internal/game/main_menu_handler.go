@@ -1,0 +1,181 @@
+package game
+
+import (
+	"fmt"
+	"strings"
+	"termtyper/internal/game/stats"
+	"termtyper/internal/game/words"
+	"termtyper/internal/ports"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+)
+
+const mainMenuColumns = 2
+
+type MainMenuHandler struct {
+	*BaseStateHandler
+	MainMenuSelection      []string
+	cursor                 int
+	level                  int
+	timerTestWordGenerator words.WordGenerator
+	wordTestWordGenerator  words.WordGenerator
+	currentUser            *ports.ApplicationUser
+}
+
+func NewMainMenuHandler(user *ports.ApplicationUser, m *model) *MainMenuHandler {
+	themeName := user.Config.Theme
+	if themeName == "" {
+		themeName = "Magenta"
+	}
+	themeColor := GetThemeColor(themeName)
+	m.styles = createStyles(m.termProfile, m.foregroundColor, themeColor)
+
+	timerGen := words.NewGenerator()
+	timerGen.Punctuation = user.Config.Punctuation
+
+	wordGen := words.NewGenerator()
+	wordGen.Punctuation = user.Config.Punctuation
+
+	return &MainMenuHandler{
+		BaseStateHandler: NewBaseStateHandler(StateMainMenu),
+		MainMenuSelection: []string{
+			"Timer",
+			"Word Count",
+			"Zen",
+			"Profile",
+			"Leaderboard",
+			"Daily",
+			"Race",
+		},
+		currentUser:            user,
+		cursor:                 0,
+		timerTestWordGenerator: timerGen,
+		wordTestWordGenerator:  wordGen,
+	}
+}
+
+func (h *MainMenuHandler) OnEnter(context *StateContext) tea.Cmd {
+	h.level = 0
+	user := h.currentUser
+	if user == nil || user.Id <= 0 || context.model.stores.History == nil {
+		return nil
+	}
+	if lifetime, err := context.model.stores.History.LifetimeStats(user.Id); err == nil && lifetime.Tests > 0 {
+		h.level = stats.LevelForXP(lifetime.XP).Number
+	}
+	return nil
+}
+
+func (h *MainMenuHandler) moveCursor(rowDelta, columnDelta int) {
+	itemCount := len(h.MainMenuSelection)
+	if itemCount == 0 {
+		return
+	}
+
+	rows := (itemCount + mainMenuColumns - 1) / mainMenuColumns
+	row := h.cursor / mainMenuColumns
+	column := h.cursor % mainMenuColumns
+
+	row = (row + rowDelta + rows) % rows
+	column = (column + columnDelta + mainMenuColumns) % mainMenuColumns
+
+	next := row*mainMenuColumns + column
+	if next >= itemCount {
+		next = row * mainMenuColumns
+	}
+	h.cursor = next
+}
+
+func (h *MainMenuHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		switch msg.String() {
+		case "enter":
+			if h.cursor < 0 || h.cursor >= len(h.MainMenuSelection) {
+				return h, nil
+			}
+			switch h.MainMenuSelection[h.cursor] {
+			case "Timer":
+				return NewTimerTestHandler(*h), nil
+			case "Word Count":
+				return NewWordCountTestHandler(*h), nil
+			case "Zen":
+				return NewZenModeHandler(*h), nil
+			case "Profile":
+				return NewProfileHandler(), nil
+			case "Leaderboard":
+				return NewLeaderboardHandler(), nil
+			case "Daily":
+				daily := NewDailyHandler()
+				return daily, daily.Init()
+			case "Race":
+				return NewRaceHandler(context.model.raceHub, context.model.raceInbox, context.model.raceDone, context.model.session.User), nil
+			}
+		case "up", "k":
+			h.moveCursor(-1, 0)
+
+		case "down", "j":
+			h.moveCursor(1, 0)
+
+		case "left", "h":
+			h.moveCursor(0, -1)
+
+		case "right", "l":
+			h.moveCursor(0, 1)
+
+		case "esc":
+			return NewPreAuthHandler(), nil
+		}
+	}
+	return h, nil
+}
+
+func (h *MainMenuHandler) Render(m *model) string {
+	screen := NewScreen(m.width, m.height, m.styles)
+	displayName := m.session.User.Username
+	if m.session.User.DisplayName != "" {
+		displayName = m.session.User.DisplayName
+	}
+
+	title := "TermTyper - Welcome " + displayName
+	if h.level > 0 {
+		title += fmt.Sprintf(" (Level %d)", h.level)
+	}
+	termtyper := style(title, m.styles.themeFunc)
+	termtyper = lipgloss.NewStyle().PaddingBottom(1).Render(termtyper)
+
+	cellWidth := 0
+	for _, choice := range h.MainMenuSelection {
+		if width := lipgloss.Width(choice) + 4; width > cellWidth { // 4 = "> " and " <"
+			cellWidth = width
+		}
+	}
+	const columnGap = 4
+	gridWidth := cellWidth*mainMenuColumns + columnGap*(mainMenuColumns-1)
+
+	var rows []string
+	for start := 0; start < len(h.MainMenuSelection); start += mainMenuColumns {
+		var cells []string
+		for column := 0; column < mainMenuColumns && start+column < len(h.MainMenuSelection); column++ {
+			index := start + column
+			choice := h.MainMenuSelection[index]
+			cell := wrapWithCursor(h.cursor == index, style(choice, m.styles.toEnter), m.styles.toEnter)
+			cell += strings.Repeat(" ", cellWidth-lipgloss.Width(cell))
+			cells = append(cells, cell)
+		}
+		line := strings.TrimRight(strings.Join(cells, strings.Repeat(" ", columnGap)), " ")
+		if len(cells) < mainMenuColumns {
+			line = lipgloss.PlaceHorizontal(gridWidth, lipgloss.Center, line)
+		}
+		rows = append(rows, lipgloss.NewStyle().PaddingTop(1).Render(line))
+	}
+
+	helpText := lipgloss.NewStyle().Faint(true).Render("\narrows: move · enter: select · ;: settings · esc: logout")
+
+	joined := lipgloss.JoinVertical(lipgloss.Left, append(append([]string{termtyper}, rows...), helpText)...)
+	s := lipgloss.NewStyle().Align(lipgloss.Left).Render(joined)
+	centeredText := screen.Place(s)
+
+	return centeredText
+}

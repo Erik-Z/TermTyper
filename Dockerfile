@@ -9,7 +9,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X termtyper/cmd.Version=$GIT_SHA" -o /out/termtyper .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=$GIT_SHA" -o /out/termtyper ./cmd/ssh-server
 
 FROM alpine:3
 
@@ -17,7 +17,6 @@ RUN adduser -D -H -u 10001 termtyper
 
 WORKDIR /app
 COPY --from=build /out/termtyper /app/termtyper
-COPY database_migrations /app/database_migrations
 
 # The sqlite database and the SSH host key live here, so one volume keeps both.
 RUN mkdir -p /app/data && chown -R termtyper:termtyper /app

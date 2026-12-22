@@ -4,3 +4,17 @@
 .vscode/launch.json
 .agents
 tmp
+/steam-client.exe
+steam_appid.txt
+.env
+*.dll
+*.so
+*.dylib
+*.lib
+
+/third_party/
+/steam_api64.dll
+
+ssh-server.exe
+PLAN.md
+PROGRESS.md

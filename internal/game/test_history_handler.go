@@ -7,25 +7,40 @@ import (
 
 	"termtyper/internal/ports"
 
+	"bloomfx.dev/bloom"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
+
+// historyViewportID names the test history list, for scrolling and its
+// scrollbar.
+const historyViewportID bloom.ID = "history"
 
 type TestHistoryHandler struct {
 	*BaseStateHandler
-	page    int
+	buffer  *bloom.Buffer
+	pos     bloom.ViewportPos
 	records []ports.TestRecord
 	loaded  bool
 	err     error
 }
 
 func NewTestHistoryHandler() *TestHistoryHandler {
-	return &TestHistoryHandler{BaseStateHandler: NewBaseStateHandler(StateTestHistory)}
+	return &TestHistoryHandler{
+		BaseStateHandler: NewBaseStateHandler(StateTestHistory),
+		buffer:           bloom.NewBuffer(""),
+	}
 }
 
 func (h *TestHistoryHandler) OnEnter(context *StateContext) tea.Cmd {
 	h.loaded = false
 	h.err = nil
 	h.records = nil
+	h.pos = bloom.ViewportPos{}
+	if h.buffer == nil {
+		h.buffer = bloom.NewBuffer("")
+	}
+	h.buffer.SetContent("")
 
 	m := context.model
 	var user *ports.ApplicationUser
@@ -40,24 +55,15 @@ func (h *TestHistoryHandler) OnEnter(context *StateContext) tea.Cmd {
 	records, err := h.load(m, user)
 	h.records = records
 	h.err = err
-	h.loaded = true
-	h.clampPage(m)
-	return nil
-}
-
-func (h *TestHistoryHandler) pageRows(m *model) int {
-	// Title, header, hint and two blank separators take five lines.
-	return max(m.height-2-5, 1)
-}
-
-// clampPage keeps the page inside the list. It runs on input, never on render.
-func (h *TestHistoryHandler) clampPage(m *model) {
-	rows := h.pageRows(m)
-	pageCount := (len(h.records) + rows - 1) / rows
-	if pageCount < 1 {
-		pageCount = 1
+	if len(records) > 0 {
+		rows := make([]string, len(records))
+		for i, record := range records {
+			rows[i] = historyRow(record)
+		}
+		h.buffer.SetContent(strings.Join(rows, "\n"))
 	}
-	h.page = min(max(h.page, 0), pageCount-1)
+	h.loaded = true
+	return nil
 }
 
 func (h *TestHistoryHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
@@ -66,30 +72,64 @@ func (h *TestHistoryHandler) HandleInput(msg tea.Msg, context *StateContext) (St
 		switch msg.String() {
 		case "esc":
 			return NewProfileHandler(), nil
-		case "left", "h", "pgup":
-			h.page--
-			h.clampPage(context.model)
-		case "right", "l", "pgdown":
-			h.page++
-			h.clampPage(context.model)
+		case "up", "k", "down", "j", "pgup", "pgdown", "home", "end":
+			h.scroll(context.model, msg.String())
 		}
-	case tea.WindowSizeMsg:
-		h.clampPage(context.model)
 	}
 	return h, nil
 }
 
+// scroll moves the viewport with the keys, using the rows of the last frame.
+func (h *TestHistoryHandler) scroll(m *model, key string) {
+	if m.ui == nil {
+		return
+	}
+	frame := m.ui.Frame()
+	if frame == nil {
+		return
+	}
+	view, ok := frame.Viewport(historyViewportID)
+	if !ok {
+		return
+	}
+	switch key {
+	case "up", "k":
+		h.pos = view.Up(1)
+	case "down", "j":
+		h.pos = view.Down(1)
+	case "pgup":
+		h.pos = view.PageUp()
+	case "pgdown":
+		h.pos = view.PageDown()
+	case "home":
+		h.pos = view.Top()
+	case "end":
+		h.pos = view.Bottom()
+	}
+}
+
 func (h *TestHistoryHandler) Render(m *model) string {
 	screen := NewScreen(m.width, m.height, m.styles)
-	termWidth, termHeight := screen.InnerWidth(), screen.InnerHeight()
-	if termWidth < 1 || termHeight < 1 {
+	if screen.InnerWidth() < 1 || screen.InnerHeight() < 1 {
 		return ""
 	}
+	return bloom.Render(screen.InnerWidth(), screen.InnerHeight(), h.content(m))
+}
 
-	lines := []string{style("Test History", m.styles.themeFunc)}
+func (h *TestHistoryHandler) RenderLayout(m *model) bloom.Child {
+	screen := NewScreen(m.width, m.height, m.styles)
+	if screen.InnerWidth() < 1 || screen.InnerHeight() < 1 {
+		return bloom.Text("")
+	}
+	return frameLayout(h.content(m), m.width, m.height, m.styles)
+}
+
+func (h *TestHistoryHandler) content(m *model) bloom.Child {
+	styles := m.styles
+	title := bloom.Text(style("Test History", styles.themeFunc))
+
 	if !h.loaded {
-		lines = append(lines, "", style("loading...", m.styles.toEnter))
-		return screen.Place(strings.Join(lines, "\n"))
+		return historyMessage(title, style("loading...", styles.toEnter))
 	}
 
 	var user *ports.ApplicationUser
@@ -97,37 +137,56 @@ func (h *TestHistoryHandler) Render(m *model) string {
 		user = m.session.User
 	}
 	if user == nil || user.Id <= 0 {
-		lines = append(lines, "", style("Sign in to keep a test history.", m.styles.toEnter), "", style("esc: back", m.styles.toEnter))
-		return screen.Place(strings.Join(lines, "\n"))
+		return historyMessage(title, style("Sign in to keep a test history.", styles.toEnter), style("esc: back", styles.toEnter))
 	}
-
 	if h.err != nil {
-		lines = append(lines, "", style(h.err.Error(), m.styles.mistake), "", style("esc: back", m.styles.toEnter))
-		return screen.Place(strings.Join(lines, "\n"))
+		return historyMessage(title, style(h.err.Error(), styles.mistake), style("esc: back", styles.toEnter))
 	}
 
-	rows := h.pageRows(m)
-	pageCount := (len(h.records) + rows - 1) / rows
-	if pageCount < 1 {
-		pageCount = 1
+	rows := []bloom.Child{
+		title,
+		bloom.Fixed(1, nil),
+		bloom.Text(style(fmt.Sprintf("%d tests", len(h.records)), styles.toEnter)),
+		bloom.Fixed(1, nil),
 	}
-
-	header := style(fmt.Sprintf("%d tests", len(h.records)), m.styles.toEnter) +
-		style(fmt.Sprintf("   %d/%d   ← →", h.page+1, pageCount), m.styles.toEnter)
-	lines = append(lines, header, "")
-
 	if len(h.records) == 0 {
-		lines = append(lines, style("no tests yet", m.styles.toEnter))
+		rows = append(rows, bloom.Text(style("no tests yet", styles.toEnter)), bloom.Fill(nil))
+	} else {
+		buffer := h.buffer
+		if buffer == nil {
+			buffer = bloom.NewBuffer("")
+		}
+		viewport := bloom.Viewport(buffer).
+			ID(historyViewportID).
+			At(h.pos).
+			OnScroll(func(pos bloom.ViewportPos) tea.Cmd {
+				h.pos = pos
+				return nil
+			})
+		rows = append(rows, bloom.Fill(bloom.Row(
+			bloom.Fill(viewport),
+			bloom.ScrollbarOf(historyViewportID).Style(bloom.ScrollbarStyle{
+				ThumbStyle: lipgloss.NewStyle().Foreground(lipgloss.Color(styles.themeColor)),
+			}),
+		)))
 	}
+	rows = append(rows,
+		bloom.Fixed(1, nil),
+		bloom.Text(style("↑↓ scroll · esc: back", styles.toEnter)),
+	)
+	return bloom.Column(rows...)
+}
 
-	start := h.page * rows
-	for i := start; i < len(h.records) && i < start+rows; i++ {
-		lines = append(lines, style(profileTruncate(historyRow(h.records[i]), termWidth), m.styles.correct))
+// historyMessage centers a message block, for the states without a list.
+func historyMessage(title bloom.Child, lines ...string) bloom.Child {
+	children := []bloom.Child{title, bloom.Fixed(1, nil)}
+	for i, line := range lines {
+		if i > 0 {
+			children = append(children, bloom.Fixed(1, nil))
+		}
+		children = append(children, bloom.Text(line))
 	}
-
-	lines = append(lines, "", style("esc: back", m.styles.toEnter))
-
-	return screen.Place(strings.Join(lines, "\n"))
+	return bloom.Centered(bloom.Column(children...))
 }
 
 func (h *TestHistoryHandler) load(m *model, user *ports.ApplicationUser) ([]ports.TestRecord, error) {

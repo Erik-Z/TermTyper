@@ -8,6 +8,7 @@ import (
 
 	"termtyper/internal/ports"
 
+	"bloomfx.dev/bloom"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -25,42 +26,41 @@ func historyTestRecords(n int) []ports.TestRecord {
 	return records
 }
 
-func TestTestHistoryPages(t *testing.T) {
+func drawHistory(m *model, h *TestHistoryHandler) string {
+	return m.ui.View(m.width, m.height, h.RenderLayout(m)).Content
+}
+
+func TestTestHistoryScrollsInsteadOfPaging(t *testing.T) {
 	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{records: historyTestRecords(30)})
-	h := NewTestHistoryHandler()
-	h.OnEnter(&StateContext{model: m})
+	m.ui = bloom.New()
+	h := enterHistory(m)
 	context := &StateContext{model: m}
 
-	first := dropAnsiCodes(h.Render(m))
-	if !strings.Contains(first, "1/2") {
-		t.Errorf("first page header missing:\n%s", first)
+	out := dropAnsiCodes(drawHistory(m, h))
+	if !strings.Contains(out, "30 tests") {
+		t.Errorf("header missing:\n%s", out)
 	}
-	if strings.Contains(first, "75.0w") {
-		t.Error("second page record leaked into the first page")
+	if !strings.Contains(out, "┃") {
+		t.Errorf("scrollbar thumb missing while the list is longer than the view:\n%s", out)
 	}
-
-	h.HandleInput(keyPress(tea.KeyRight, ""), context)
-
-	second := dropAnsiCodes(h.Render(m))
-	if !strings.Contains(second, "2/2") {
-		t.Errorf("second page header missing:\n%s", second)
+	firstRow, lastRow := historyRow(h.records[0]), historyRow(h.records[len(h.records)-1])
+	if !strings.Contains(out, firstRow) {
+		t.Errorf("first record missing:\n%s", out)
 	}
-	if !strings.Contains(second, "75.0w") {
-		t.Errorf("second page record missing:\n%s", second)
+	if strings.Contains(out, lastRow) {
+		t.Error("last record should be below the fold")
 	}
 
-	// Pages clamp on render: the handler keeps counting, the screen doesn't.
-	h.HandleInput(keyPress(tea.KeyRight, ""), context)
-	h.Render(m)
-	if h.page != 1 {
-		t.Errorf("page = %d, want clamped at 1", h.page)
+	h.HandleInput(keyPress(tea.KeyEnd, ""), context)
+	out = dropAnsiCodes(drawHistory(m, h))
+	if !strings.Contains(out, lastRow) {
+		t.Errorf("end should show the last record:\n%s", out)
 	}
 
-	h.HandleInput(keyPress(tea.KeyLeft, ""), context)
-	h.HandleInput(keyPress(tea.KeyLeft, ""), context)
-	h.Render(m)
-	if h.page != 0 {
-		t.Errorf("page = %d, want clamped at 0", h.page)
+	h.HandleInput(keyPress(tea.KeyHome, ""), context)
+	out = dropAnsiCodes(drawHistory(m, h))
+	if !strings.Contains(out, firstRow) {
+		t.Errorf("home should return to the first record:\n%s", out)
 	}
 }
 

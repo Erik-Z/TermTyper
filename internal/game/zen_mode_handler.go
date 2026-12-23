@@ -3,6 +3,7 @@ package game
 import (
 	"termtyper/internal/game/typing"
 
+	"bloomfx.dev/bloom"
 	"charm.land/bubbles/v2/stopwatch"
 	tea "charm.land/bubbletea/v2"
 )
@@ -12,6 +13,7 @@ type ZenModeHandler struct {
 	engine    *typing.Engine
 	stopwatch StopWatch
 	mainMenu  MainMenuHandler
+	screen    typingLayout
 }
 
 func NewZenModeHandler(menu MainMenuHandler) *ZenModeHandler {
@@ -61,11 +63,21 @@ func (h *ZenModeHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 	return h, tea.Batch(commands...)
 }
 
-func (h *ZenModeHandler) Render(m *model) string {
-	header := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc) + "  " + style("zen mode - type freely", m.styles.toEnter)
-	footer := style("ctrl+r to restart, esc to menu", m.styles.toEnter)
+func (h *ZenModeHandler) header(m *model) string {
+	return style(h.stopwatch.stopwatch.View(), m.styles.themeFunc) + "  " + style("zen mode - type freely", m.styles.toEnter)
+}
 
-	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
-	m.cursor = cursor
-	return content
+func (h *ZenModeHandler) footer(m *model) string {
+	return style("ctrl+r to restart, esc to menu", m.styles.toEnter)
+}
+
+func (h *ZenModeHandler) SyncLayout(m *model) { h.screen.sync(m, h.engine) }
+
+func (h *ZenModeHandler) RenderLayout(m *model) bloom.Child {
+	return frameLayout(h.screen.content(m, h.header(m), h.footer(m)), m.width, m.height, m.styles)
+}
+
+func (h *ZenModeHandler) Render(m *model) string {
+	h.SyncLayout(m)
+	return h.screen.render(m, h.header(m), h.footer(m))
 }

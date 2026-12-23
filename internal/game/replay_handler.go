@@ -6,6 +6,7 @@ import (
 	"termtyper/internal/game/typing"
 	"time"
 
+	"bloomfx.dev/bloom"
 	"charm.land/bubbles/v2/stopwatch"
 	tea "charm.land/bubbletea/v2"
 )
@@ -13,6 +14,7 @@ import (
 type ReplayHandler struct {
 	*BaseStateHandler
 	engine            *typing.Engine
+	screen            typingLayout
 	record            []typing.KeyPress
 	next              int
 	wordsToEnter      []rune
@@ -146,25 +148,33 @@ func (h *ReplayHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHa
 	return h, tea.Batch(commands...)
 }
 
-func (h *ReplayHandler) Render(m *model) string {
-	header := style(strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64)+"s", m.styles.themeFunc)
+func (h *ReplayHandler) header(m *model) string {
+	return style(strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64)+"s", m.styles.themeFunc)
+}
 
-	footer := ""
+func (h *ReplayHandler) footer(m *model) string {
 	if h.isReplayInProcess {
-		footer = style("Replay in progress..", m.styles.toEnter)
-	} else if h.replayDone {
+		return style("Replay in progress..", m.styles.toEnter)
+	}
+	if h.replayDone {
 		var menuItems []string
 		for i, choice := range h.replaySelection {
 			choiceShow := style(choice, m.styles.toEnter)
 			choiceShow = wrapWithCursor(h.replayCursor == i, choiceShow, m.styles.toEnter)
 			menuItems = append(menuItems, choiceShow)
 		}
-		footer = strings.Join(menuItems, " | ")
-	} else {
-		footer = style("Press any key to start Replay", m.styles.toEnter)
+		return strings.Join(menuItems, " | ")
 	}
+	return style("Press any key to start Replay", m.styles.toEnter)
+}
 
-	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
-	m.cursor = cursor
-	return content
+func (h *ReplayHandler) SyncLayout(m *model) { h.screen.sync(m, h.engine) }
+
+func (h *ReplayHandler) RenderLayout(m *model) bloom.Child {
+	return frameLayout(h.screen.content(m, h.header(m), h.footer(m)), m.width, m.height, m.styles)
+}
+
+func (h *ReplayHandler) Render(m *model) string {
+	h.SyncLayout(m)
+	return h.screen.render(m, h.header(m), h.footer(m))
 }

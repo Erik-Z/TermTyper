@@ -1,6 +1,7 @@
 package game
 
 import (
+	"bloomfx.dev/bloom"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -17,6 +18,18 @@ type StateHandler interface {
 // batched with the transition's own command.
 type Enterable interface {
 	OnEnter(context *StateContext) tea.Cmd
+}
+
+// LayoutHandler is a StateHandler whose screen is a bloom layout instead of a
+// string, so bloom can place the terminal cursor from the layout.
+type LayoutHandler interface {
+	RenderLayout(m *model) bloom.Child
+}
+
+// LayoutSyncer is implemented by layout handlers whose view state follows the
+// engine: it is called after each update, before the next view.
+type LayoutSyncer interface {
+	SyncLayout(m *model)
 }
 
 type StateContext struct {

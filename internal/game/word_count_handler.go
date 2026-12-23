@@ -5,6 +5,7 @@ import (
 	"termtyper/internal/game/typing"
 	"time"
 
+	"bloomfx.dev/bloom"
 	"charm.land/bubbles/v2/stopwatch"
 	tea "charm.land/bubbletea/v2"
 )
@@ -14,6 +15,7 @@ type WordCountTestHandler struct {
 	stopwatch StopWatch
 	engine    *typing.Engine
 	mainMenu  MainMenuHandler
+	screen    typingLayout
 }
 
 func NewWordCountTestHandler(menu MainMenuHandler) *WordCountTestHandler {
@@ -73,13 +75,23 @@ func (h *WordCountTestHandler) HandleInput(msg tea.Msg, context *StateContext) (
 	return h, tea.Batch(commands...)
 }
 
-func (h *WordCountTestHandler) Render(m *model) string {
-	header := style(strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64)+"s", m.styles.themeFunc)
-	footer := style("ctrl+r to restart, esc to menu", m.styles.toEnter)
+func (h *WordCountTestHandler) header(m *model) string {
+	return style(strconv.FormatFloat(h.stopwatch.Elapsed().Seconds(), 'f', 0, 64)+"s", m.styles.themeFunc)
+}
 
-	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
-	m.cursor = cursor
-	return content
+func (h *WordCountTestHandler) footer(m *model) string {
+	return style("ctrl+r to restart, esc to menu", m.styles.toEnter)
+}
+
+func (h *WordCountTestHandler) SyncLayout(m *model) { h.screen.sync(m, h.engine) }
+
+func (h *WordCountTestHandler) RenderLayout(m *model) bloom.Child {
+	return frameLayout(h.screen.content(m, h.header(m), h.footer(m)), m.width, m.height, m.styles)
+}
+
+func (h *WordCountTestHandler) Render(m *model) string {
+	h.SyncLayout(m)
+	return h.screen.render(m, h.header(m), h.footer(m))
 }
 
 func (h *WordCountTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {

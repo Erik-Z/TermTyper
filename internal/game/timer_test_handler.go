@@ -4,6 +4,7 @@ import (
 	"termtyper/internal/game/typing"
 	"time"
 
+	"bloomfx.dev/bloom"
 	"charm.land/bubbles/v2/timer"
 	tea "charm.land/bubbletea/v2"
 )
@@ -13,6 +14,7 @@ type TimerTestHandler struct {
 	mainMenu MainMenuHandler
 	engine   *typing.Engine
 	timer    Timer
+	screen   typingLayout
 }
 
 func NewTimerTestHandler(menu MainMenuHandler) *TimerTestHandler {
@@ -74,13 +76,23 @@ func (h *TimerTestHandler) HandleInput(msg tea.Msg, context *StateContext) (Stat
 	return h, tea.Batch(commands...)
 }
 
-func (h *TimerTestHandler) Render(m *model) string {
-	header := style(h.timer.timer.View(), m.styles.themeFunc)
-	footer := style("ctrl+r to restart, esc to menu", m.styles.toEnter)
+func (h *TimerTestHandler) header(m *model) string {
+	return style(h.timer.timer.View(), m.styles.themeFunc)
+}
 
-	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
-	m.cursor = cursor
-	return content + "\n"
+func (h *TimerTestHandler) footer(m *model) string {
+	return style("ctrl+r to restart, esc to menu", m.styles.toEnter)
+}
+
+func (h *TimerTestHandler) SyncLayout(m *model) { h.screen.sync(m, h.engine) }
+
+func (h *TimerTestHandler) RenderLayout(m *model) bloom.Child {
+	return frameLayout(h.screen.content(m, h.header(m), h.footer(m)), m.width, m.height, m.styles)
+}
+
+func (h *TimerTestHandler) Render(m *model) string {
+	h.SyncLayout(m)
+	return h.screen.render(m, h.header(m), h.footer(m))
 }
 
 func (h *TimerTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {

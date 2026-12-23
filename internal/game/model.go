@@ -27,7 +27,6 @@ type model struct {
 	raceHub         ports.Multiplayer
 	raceInbox       chan ports.RaceEvent
 	raceDone        <-chan struct{}
-	cursor          *tea.Cursor
 	backendTick     func() tea.Cmd
 }
 

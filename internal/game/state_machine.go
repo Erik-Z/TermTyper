@@ -184,3 +184,10 @@ func (sm *StateMachine) Render(m *model) string {
 func (sm *StateMachine) GetCurrentState() StateType {
 	return sm.currentState
 }
+
+func (sm *StateMachine) CurrentHandler() StateHandler {
+	if sm == nil {
+		return nil
+	}
+	return sm.handlers[sm.currentState]
+}

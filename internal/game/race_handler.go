@@ -11,6 +11,7 @@ import (
 	"termtyper/internal/game/words"
 	"termtyper/internal/ports"
 
+	"bloomfx.dev/bloom"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 )
@@ -82,6 +83,7 @@ type RaceHandler struct {
 	message     string
 
 	engine      *typing.Engine
+	screen      typingLayout
 	startAt     time.Time
 	opponent    string
 	oppProgress int
@@ -541,7 +543,7 @@ func (h *RaceHandler) renderWaiting(m *model) string {
 	return NewScreen(m.width, m.height, m.styles).Place(strings.Join(lines, "\n"))
 }
 
-func (h *RaceHandler) renderRace(m *model) string {
+func (h *RaceHandler) header(m *model) string {
 	header := style(fmt.Sprintf("you %d%%", h.selfPercent()), m.styles.themeFunc) +
 		"   " + style(fmt.Sprintf("%s %d%%", h.opponent, h.oppPercent()), m.styles.toEnter)
 
@@ -552,13 +554,30 @@ func (h *RaceHandler) renderRace(m *model) string {
 		}
 		header = style(fmt.Sprintf("%d", remaining), m.styles.themeFunc) + "  " + header
 	}
+	return header
+}
 
-	footer := style("you "+raceBar(h.selfPercent()), m.styles.themeFunc) +
+func (h *RaceHandler) footer(m *model) string {
+	return style("you "+raceBar(h.selfPercent()), m.styles.themeFunc) +
 		"   " + style(h.opponent+" "+raceBar(h.oppPercent()), m.styles.toEnter)
+}
 
-	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
-	m.cursor = cursor
-	return content
+func (h *RaceHandler) SyncLayout(m *model) {
+	if h.phase == raceCountdown || h.phase == raceTyping {
+		h.screen.sync(m, h.engine)
+	}
+}
+
+func (h *RaceHandler) RenderLayout(m *model) bloom.Child {
+	if h.phase == raceCountdown || h.phase == raceTyping {
+		return frameLayout(h.screen.content(m, h.header(m), h.footer(m)), m.width, m.height, m.styles)
+	}
+	return frameLayout(bloom.Text(h.Render(m)).NoWrap(), m.width, m.height, m.styles)
+}
+
+func (h *RaceHandler) renderRace(m *model) string {
+	h.SyncLayout(m)
+	return h.screen.render(m, h.header(m), h.footer(m))
 }
 
 func (h *RaceHandler) renderResults(m *model) string {

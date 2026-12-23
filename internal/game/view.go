@@ -22,17 +22,20 @@ func (m model) View() tea.View {
 	m.session.Lock()
 	defer m.session.Unlock()
 
-	m.cursor = nil
-	framed := frame(m.stateMachine.Render(&m), m.width, m.height, m.styles)
-
 	var v tea.View
 	if m.ui == nil {
-		v = tea.NewView(framed)
+		v = tea.NewView(frame(m.stateMachine.Render(&m), m.width, m.height, m.styles))
 	} else {
+		var base bloom.Child
+		if layout, ok := m.stateMachine.CurrentHandler().(LayoutHandler); ok {
+			base = layout.RenderLayout(&m)
+		} else {
+			base = bloom.Text(frame(m.stateMachine.Render(&m), m.width, m.height, m.styles))
+		}
+
 		panel := ""
 		layer := false
 		if m.palette != nil {
-			m.cursor = nil
 			panel = m.palette.panel(&m)
 			layer = true
 		} else if m.paletteAnim.Visible() && m.palettePanel != "" {
@@ -40,35 +43,38 @@ func (m model) View() tea.View {
 			panel = m.palettePanel
 			layer = true
 		}
-		tree := bloom.Child(bloom.Text(framed))
 		if layer {
-			tree = bloom.Overlay(bloom.Text(framed),
+			base = bloom.Overlay(base,
 				bloom.Layer(bloom.Text(panel)).
 					Modal().
 					Backdrop(fx.Dim{Amount: 0.6}).
 					Presence(m.paletteAnim, fx.Fade{}),
 			)
 		}
-		v = m.ui.View(m.width, m.height, tree)
+		v = m.ui.View(m.width, m.height, base)
 	}
 
-	if m.cursor != nil {
-		// The frame adds one cell around the screen.
-		v.Cursor = tea.NewCursor(m.cursor.X+1, m.cursor.Y+1)
-	}
 	v.AltScreen = true
 	return v
 }
 
-func frame(content string, width, height int, styles Styles) string {
-	inner := NewScreen(width, height, styles).Pad(content)
-
+func frameStyle(styles Styles) lipgloss.Style {
 	border := lipgloss.NewStyle().Border(lipgloss.DoubleBorder())
 	if !termenv.EnvNoColor() {
 		border = border.BorderForeground(lipgloss.Color(styles.themeColor))
 	}
+	return border
+}
 
-	return border.Render(inner)
+func frame(content string, width, height int, styles Styles) string {
+	inner := NewScreen(width, height, styles).Pad(content)
+	return frameStyle(styles).Render(inner)
+}
+
+// frameLayout draws the app frame around a bloom layout, which gets the area
+// inside it.
+func frameLayout(content bloom.Child, width, height int, styles Styles) bloom.Child {
+	return bloom.Box(frameStyle(styles), content)
 }
 
 func wrapWithCursor(shouldWrap bool, line string, stringStyle StringStyle) string {

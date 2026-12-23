@@ -13,6 +13,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if nm.ui != nil {
 		cmds = append(cmds, nm.ui.Update(msg))
 	}
+	if syncer, ok := nm.stateMachine.CurrentHandler().(LayoutSyncer); ok {
+		syncer.SyncLayout(&nm)
+	}
 
 	if nm.palette == nil && !nm.paletteAnim.Visible() {
 		nm.palettePanel = ""

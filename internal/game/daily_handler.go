@@ -10,6 +10,7 @@ import (
 	"termtyper/internal/game/typing"
 	"termtyper/internal/ports"
 
+	"bloomfx.dev/bloom"
 	"charm.land/bubbles/v2/stopwatch"
 	tea "charm.land/bubbletea/v2"
 )
@@ -167,6 +168,7 @@ type DailyChallengeHandler struct {
 	*BaseStateHandler
 	engine    *typing.Engine
 	stopwatch StopWatch
+	screen    typingLayout
 	finished  bool
 	outcome   typing.TestOutcome
 	xp        int
@@ -253,30 +255,48 @@ func (h *DailyChallengeHandler) finish(context *StateContext) {
 	}
 }
 
-func (h *DailyChallengeHandler) Render(m *model) string {
+func (h *DailyChallengeHandler) finishedContent(m *model) string {
 	screen := NewScreen(m.width, m.height, m.styles)
-	termWidth, termHeight := screen.InnerWidth(), screen.InnerHeight()
-	if termWidth < 1 || termHeight < 1 {
+	if screen.InnerWidth() < 1 || screen.InnerHeight() < 1 {
 		return ""
 	}
-
-	if h.finished {
-		lines := []string{
-			style("Daily challenge complete", m.styles.themeFunc),
-			"",
-			fmt.Sprintf("WPM %.1f · Accuracy %.0f%% · XP +%d", h.outcome.WPM, h.outcome.Accuracy, h.xp),
-		}
-		if h.saveError != "" {
-			lines = append(lines, "", style(h.saveError, m.styles.mistake))
-		}
-		lines = append(lines, "", style("enter: back to Daily", m.styles.toEnter))
-		return screen.Place(strings.Join(lines, "\n"))
+	lines := []string{
+		style("Daily challenge complete", m.styles.themeFunc),
+		"",
+		fmt.Sprintf("WPM %.1f · Accuracy %.0f%% · XP +%d", h.outcome.WPM, h.outcome.Accuracy, h.xp),
 	}
+	if h.saveError != "" {
+		lines = append(lines, "", style(h.saveError, m.styles.mistake))
+	}
+	lines = append(lines, "", style("enter: back to Daily", m.styles.toEnter))
+	return screen.Place(strings.Join(lines, "\n"))
+}
 
-	header := style(h.stopwatch.stopwatch.View(), m.styles.themeFunc)
-	footer := style("esc: back · type the passage exactly", m.styles.toEnter)
+func (h *DailyChallengeHandler) header(m *model) string {
+	return style(h.stopwatch.stopwatch.View(), m.styles.themeFunc)
+}
 
-	content, cursor := NewScreen(m.width, m.height, m.styles).RenderTest(h.engine, header, footer)
-	m.cursor = cursor
-	return content
+func (h *DailyChallengeHandler) footer(m *model) string {
+	return style("esc: back · type the passage exactly", m.styles.toEnter)
+}
+
+func (h *DailyChallengeHandler) SyncLayout(m *model) {
+	if !h.finished {
+		h.screen.sync(m, h.engine)
+	}
+}
+
+func (h *DailyChallengeHandler) RenderLayout(m *model) bloom.Child {
+	if h.finished {
+		return frameLayout(bloom.Text(h.finishedContent(m)).NoWrap(), m.width, m.height, m.styles)
+	}
+	return frameLayout(h.screen.content(m, h.header(m), h.footer(m)), m.width, m.height, m.styles)
+}
+
+func (h *DailyChallengeHandler) Render(m *model) string {
+	if h.finished {
+		return h.finishedContent(m)
+	}
+	h.SyncLayout(m)
+	return h.screen.render(m, h.header(m), h.footer(m))
 }

@@ -9,16 +9,15 @@ import (
 	"termtyper/internal/game/stats"
 	"termtyper/internal/ports"
 
+	"bloomfx.dev/bloom"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 const (
 	profileHistoryLimit = 1000
 	profileBarWidth     = 20
 	profileModeNameLen  = 5
-	profileSplitRatio   = 66 // percent of the width given to the stats pane
 )
 
 var profileNavItems = []string{"Test History", "User Settings", "Change Password"}
@@ -89,16 +88,21 @@ func (h *ProfileHandler) HandleInput(msg tea.Msg, context *StateContext) (StateH
 
 func (h *ProfileHandler) Render(m *model) string {
 	screen := NewScreen(m.width, m.height, m.styles)
-	termWidth, termHeight := screen.InnerWidth(), screen.InnerHeight()
-	if termWidth < 1 || termHeight < 1 {
+	if screen.InnerWidth() < 1 || screen.InnerHeight() < 1 {
 		return ""
 	}
-
-	block := h.renderDashboard(m, termWidth, termHeight)
-	return screen.Place(block)
+	return bloom.Render(screen.InnerWidth(), screen.InnerHeight(), h.dashboard(m))
 }
 
-func (h *ProfileHandler) renderDashboard(m *model, width, height int) string {
+func (h *ProfileHandler) RenderLayout(m *model) bloom.Child {
+	screen := NewScreen(m.width, m.height, m.styles)
+	if screen.InnerWidth() < 1 || screen.InnerHeight() < 1 {
+		return bloom.Text("")
+	}
+	return frameLayout(h.dashboard(m), m.width, m.height, m.styles)
+}
+
+func (h *ProfileHandler) dashboard(m *model) bloom.Child {
 	styles := m.styles
 
 	var user *ports.ApplicationUser
@@ -106,53 +110,19 @@ func (h *ProfileHandler) renderDashboard(m *model, width, height int) string {
 		user = m.session.User
 	}
 
-	leftWidth := (width - 1) * profileSplitRatio / 100
-	leftWidth = max(leftWidth, 1)
-	rightWidth := max(width-1-leftWidth, 1)
+	divider := lipgloss.NewStyle().
+		Border(lipgloss.DoubleBorder(), false, true, false, false).
+		BorderForeground(lipgloss.Color(styles.themeColor))
 
-	left := centerBlock(h.leftPane(m, user, leftWidth-1, height), leftWidth-1, height)
-	for i := range left {
-		left[i] = " " + left[i]
-	}
-	right := centerLines(h.navLines(styles, rightWidth), rightWidth, height)
-
-	divider := style("║", styles.themeFunc)
-	leftStyle := lipgloss.NewStyle().Width(leftWidth)
-	rightStyle := lipgloss.NewStyle().Width(rightWidth)
-
-	rows := make([]string, 0, height)
-	for i := 0; i < height; i++ {
-		rows = append(rows, leftStyle.Render(left[i])+divider+rightStyle.Render(right[i]))
-	}
-	return strings.Join(rows, "\n")
+	return bloom.Row(
+		bloom.Grow(2, bloom.Box(divider, h.statsPane(m, user))).Min(30),
+		bloom.Fill(h.navPane(styles)).Min(18),
+	)
 }
 
-func centerBlock(lines []string, width, height int) []string {
-	blockWidth := 0
-	for _, line := range lines {
-		if w := lipgloss.Width(line); w > blockWidth {
-			blockWidth = w
-		}
-	}
-	blockWidth = min(blockWidth, width)
-	leftPad := max((width-blockWidth)/2, 0)
-	topPad := max((height-len(lines))/2, 0)
-	pad := strings.Repeat(" ", leftPad)
-
-	out := make([]string, 0, height)
-	for i := 0; i < height; i++ {
-		if j := i - topPad; j >= 0 && j < len(lines) {
-			out = append(out, pad+ansi.Truncate(lines[j], width-leftPad, "…"))
-		} else {
-			out = append(out, "")
-		}
-	}
-	return out
-}
-
-func (h *ProfileHandler) leftPane(m *model, user *ports.ApplicationUser, width, height int) []string {
+func (h *ProfileHandler) statsPane(m *model, user *ports.ApplicationUser) bloom.Child {
 	styles := m.styles
-	lines := []string{profileTitle(user, styles, width)}
+	lines := []string{profileTitle(user, styles)}
 
 	switch {
 	case user == nil || user.Id <= 0:
@@ -162,55 +132,33 @@ func (h *ProfileHandler) leftPane(m *model, user *ports.ApplicationUser, width, 
 	case !h.loaded:
 		lines = append(lines, "", style("loading...", styles.toEnter))
 	default:
-		lines = append(lines, profileLevelLine(h.report.Level, styles, width))
+		lines = append(lines, profileLevelLine(h.report.Level, styles))
 		if h.report.Tests == 0 {
 			lines = append(lines, "", style("No tests yet. Finish a test to see your analytics.", styles.toEnter))
 		} else {
+			height := NewScreen(m.width, m.height, styles).InnerHeight()
 			lines = append(lines, h.statsLines(h.report, styles, height)...)
 		}
 	}
 
-	return h.fitLines(lines, width, height)
-}
-
-func centerLines(lines []string, width, height int) []string {
-	topPad := max((height-len(lines))/2, 0)
-
-	out := make([]string, 0, height)
-	for i := 0; i < height; i++ {
-		if j := i - topPad; j >= 0 && j < len(lines) {
-			line := ansi.Truncate(lines[j], width, "…")
-			pad := max((width-lipgloss.Width(line))/2, 0)
-			out = append(out, strings.Repeat(" ", pad)+line)
-		} else {
-			out = append(out, "")
-		}
+	children := make([]bloom.Child, len(lines))
+	for i, line := range lines {
+		children[i] = bloom.Text(line).Truncate()
 	}
-	return out
+	return bloom.Centered(bloom.Column(children...))
 }
 
-func (h *ProfileHandler) navLines(styles Styles, width int) []string {
-	lines := make([]string, 0, len(profileNavItems)+3)
+func (h *ProfileHandler) navPane(styles Styles) bloom.Child {
+	children := make([]bloom.Child, 0, len(profileNavItems)+3)
 	for i, item := range profileNavItems {
-		lines = append(lines, wrapWithCursor(h.cursor == i, style(item, styles.correct), styles.themeFunc))
+		line := wrapWithCursor(h.cursor == i, style(item, styles.correct), styles.themeFunc)
+		children = append(children, bloom.Centered(bloom.Text(line)))
 	}
-
-	hint := "enter: open · esc: back"
-	if lipgloss.Width(hint) <= width-2 {
-		return append(lines, "", style(hint, styles.toEnter))
-	}
-	return append(lines, "", style("enter: open", styles.toEnter), style("esc: back", styles.toEnter))
-}
-
-func (h *ProfileHandler) fitLines(lines []string, width, height int) []string {
-	out := make([]string, 0, len(lines))
-	for _, line := range lines {
-		out = append(out, ansi.Truncate(line, width, "…"))
-	}
-	if len(out) > height {
-		out = out[:max(height, 0)]
-	}
-	return out
+	children = append(children,
+		bloom.Fixed(1, nil),
+		bloom.Centered(bloom.Text(style("enter: open · esc: back", styles.toEnter))),
+	)
+	return bloom.Centered(bloom.Column(children...))
 }
 
 func (h *ProfileHandler) load(m *model, user *ports.ApplicationUser) ([]ports.TestRecord, ports.LifetimeStats, error) {
@@ -282,7 +230,7 @@ func (h *ProfileHandler) statsLines(report stats.Report, styles Styles, height i
 	return lines
 }
 
-func profileTitle(user *ports.ApplicationUser, styles Styles, width int) string {
+func profileTitle(user *ports.ApplicationUser, styles Styles) string {
 	title := style("Profile", styles.themeFunc)
 	if user == nil {
 		return title
@@ -294,11 +242,11 @@ func profileTitle(user *ports.ApplicationUser, styles Styles, width int) string 
 	if name == "" {
 		return title
 	}
-	return title + "  " + style(profileTruncate(name, max(width-9, 0)), styles.correct)
+	return title + "  " + style(name, styles.correct)
 }
 
-func profileLevelLine(level stats.Level, styles Styles, width int) string {
-	barWidth := min(profileBarWidth, max(width-22, 5))
+func profileLevelLine(level stats.Level, styles Styles) string {
+	barWidth := profileBarWidth
 
 	filled := 0
 	if level.Required > 0 {

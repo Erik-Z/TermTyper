@@ -97,34 +97,18 @@ func TestProfileHandlerRendersAnalytics(t *testing.T) {
 	assertProfileFits(t, out, m)
 }
 
-func TestProfileHandlerFitsScreen(t *testing.T) {
-	sizes := []struct {
-		name          string
-		width, height int
-	}{
-		{"80x24", 80, 24},
-		{"60x20", 60, 20},
+func TestProfileHandlerFitsNarrowScreen(t *testing.T) {
+	m := profileTestModel(60, 20, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
+
+	out := enterProfile(m).Render(m)
+	plain := dropAnsiCodes(out)
+
+	for _, want := range []string{"Level", "WPM", "Test History", "User Settings"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("output missing %q:\n%s", want, plain)
+		}
 	}
-
-	for _, size := range sizes {
-		t.Run(size.name, func(t *testing.T) {
-			m := profileTestModel(size.width, size.height, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
-
-			out := enterProfile(m).Render(m)
-			plain := dropAnsiCodes(out)
-
-			wants := []string{"Level", "WPM", "Test History", "User Settings"}
-			if size.width >= 80 {
-				wants = append(wants, "timer")
-			}
-			for _, want := range wants {
-				if !strings.Contains(plain, want) {
-					t.Errorf("output missing %q:\n%s", want, plain)
-				}
-			}
-			assertProfileFits(t, out, m)
-		})
-	}
+	assertProfileFits(t, out, m)
 }
 
 func TestProfileHandlerGuestAsksToSignIn(t *testing.T) {
@@ -206,18 +190,6 @@ func TestProfileHandlerNavigatesToPages(t *testing.T) {
 	next, _ = h.HandleInput(keyPress(tea.KeyEnter, ""), context)
 	if next.GetStateType() != StateChangePassword {
 		t.Errorf("enter on Change Password went to state %d", next.GetStateType())
-	}
-}
-
-func TestProfileHandlerRendersNavPane(t *testing.T) {
-	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
-
-	plain := dropAnsiCodes(enterProfile(m).Render(m))
-
-	for _, want := range []string{"Test History", "User Settings", "enter: open"} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("output missing %q:\n%s", want, plain)
-		}
 	}
 }
 

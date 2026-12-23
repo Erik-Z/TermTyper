@@ -3,6 +3,7 @@ package words
 import (
 	"strings"
 	"testing"
+	"unicode"
 )
 
 func TestGenerateWithPunctuation(t *testing.T) {
@@ -77,6 +78,44 @@ func TestGenerateWithoutPunctuation(t *testing.T) {
 		if strings.ContainsRune(".,!?;()\"", r) {
 			t.Errorf("Generated text should not contain punctuation when Punctuation is false, found: %c", r)
 		}
+	}
+}
+
+func TestGenerateWithoutPunctuationHasNoCapitals(t *testing.T) {
+	for _, language := range Languages() {
+		gen := NewGenerator()
+		gen.Language = language
+		gen.Count = 50
+
+		text := string(gen.Generate())
+		for _, r := range text {
+			if unicode.IsUpper(r) {
+				t.Fatalf("%s: uppercase %q in %q", language, r, text)
+			}
+		}
+	}
+}
+
+func TestPlainPoolDropsCapitalizedWords(t *testing.T) {
+	gen := NewGenerator()
+	gen.Language = "english"
+
+	for _, word := range gen.pool() {
+		if word != strings.ToLower(word) {
+			t.Errorf("plain pool has capitalized word %q", word)
+		}
+	}
+
+	gen.Punctuation = true
+	found := false
+	for _, word := range gen.pool() {
+		if word == "I" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("punctuated pool should keep the pronoun I")
 	}
 }
 

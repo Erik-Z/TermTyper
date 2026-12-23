@@ -24,6 +24,20 @@ type WordList struct {
 
 var languages = loadLanguages()
 
+var plainWords = lowercaseWords(languages)
+
+func lowercaseWords(lists map[string]WordList) map[string][]string {
+	plain := make(map[string][]string, len(lists))
+	for name, list := range lists {
+		for _, word := range list.Words {
+			if word == strings.ToLower(word) {
+				plain[name] = append(plain[name], word)
+			}
+		}
+	}
+	return plain
+}
+
 func loadLanguages() map[string]WordList {
 	paths, err := fs.Glob(languageFiles, "embeds/languages/*.json")
 	if err != nil {
@@ -107,9 +121,19 @@ func NewGenerator() WordGenerator {
 }
 
 func (gen *WordGenerator) pool() []string {
-	list, ok := languages[gen.Language]
+	name := gen.Language
+	list, ok := languages[name]
 	if !ok {
-		list = languages[DefaultLanguage]
+		name = DefaultLanguage
+		list = languages[name]
+	}
+	if gen.Punctuation {
+		return list.Words
+	}
+	// Without punctuation the test is plain words: proper nouns, acronyms and
+	// the pronoun "I" would show capital letters the player never types.
+	if plain := plainWords[name]; len(plain) > 0 {
+		return plain
 	}
 	return list.Words
 }

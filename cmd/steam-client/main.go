@@ -90,6 +90,9 @@ func newModel(identity steam.Identity, done <-chan struct{}) tea.Model {
 		newMultiplayer(),
 		done,
 		backendTick,
+		// The window, not a terminal, paints the screen: tell bloom its colors
+		// so blending effects such as a dimmed backdrop match it.
+		game.WithScreenColors(ebitenwindow.DefaultForeground, ebitenwindow.DefaultBackground),
 	)
 }
 

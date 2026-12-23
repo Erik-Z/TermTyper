@@ -4,6 +4,8 @@ import (
 	"termtyper/internal/ports"
 	"time"
 
+	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/anim"
 	"charm.land/bubbles/v2/stopwatch"
 	"charm.land/bubbles/v2/timer"
 	tea "charm.land/bubbletea/v2"
@@ -19,6 +21,9 @@ type model struct {
 	termProfile     termenv.Profile
 	foregroundColor termenv.Color
 	palette         *PaletteHandler
+	palettePanel    string
+	ui              *bloom.Root
+	paletteAnim     anim.Presence
 	raceHub         ports.Multiplayer
 	raceInbox       chan ports.RaceEvent
 	raceDone        <-chan struct{}

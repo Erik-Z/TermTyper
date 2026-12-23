@@ -1,10 +1,26 @@
 package game
 
 import (
+	"bloomfx.dev/bloom/anim"
 	tea "charm.land/bubbletea/v2"
 )
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.handle(msg)
+	nm := next.(model)
+
+	cmds := []tea.Cmd{cmd, anim.Update(msg, &nm.paletteAnim)}
+	if nm.ui != nil {
+		cmds = append(cmds, nm.ui.Update(msg))
+	}
+
+	if nm.palette == nil && !nm.paletteAnim.Visible() {
+		nm.palettePanel = ""
+	}
+	return nm, tea.Batch(cmds...)
+}
+
+func (m model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.session.Lock()
 	defer m.session.Unlock()
 	switch msg := msg.(type) {
@@ -47,13 +63,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.palette != nil {
 		closed, cmd := m.palette.HandleInput(msg, &StateContext{model: &m})
 		if closed {
+			// Keep the last frame drawn while the presence animates out.
+			m.palettePanel = m.palette.panel(&m)
 			m.palette = nil
+			return m, tea.Batch(cmd, m.paletteAnim.Hide())
 		}
 		return m, cmd
 	}
 	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == ";" && paletteAllowed(m.stateMachine.GetCurrentState()) {
 		m.palette = NewPaletteHandler(m.session.User.Config)
-		return m, m.palette.Init()
+		m.palettePanel = ""
+		return m, tea.Batch(m.palette.Init(), m.paletteAnim.Show())
 	}
 
 	cmd := m.stateMachine.HandleInput(msg, &m)

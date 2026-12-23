@@ -1,16 +1,17 @@
 package game
 
 import (
+	"image/color"
 	"termtyper/internal/ports"
+	"time"
 
+	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/anim"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/muesli/termenv"
 )
 
-// ResolveColorProfile falls back to the environment when TTY detection finds
-// no color support: pipes, multiplexers and SSH sessions still advertise their
-// capabilities through TERM/COLORTERM.
 func ResolveColorProfile(detected termenv.Profile, env []string) termenv.Profile {
 	if detected != termenv.Ascii {
 		return detected
@@ -18,7 +19,6 @@ func ResolveColorProfile(detected termenv.Profile, env []string) termenv.Profile
 	return TermenvProfile(colorprofile.Env(env))
 }
 
-// TermenvProfile converts a detected color profile to the termenv equivalent.
 func TermenvProfile(p colorprofile.Profile) termenv.Profile {
 	switch p {
 	case colorprofile.TrueColor:
@@ -71,18 +71,29 @@ func getForegroundColor(m *model) termenv.Color {
 }
 
 func (m model) Init() tea.Cmd {
-	if m.backendTick != nil {
-		return tea.Batch(tea.Raw("\x1b[18t"), m.backendTick())
+	cmds := []tea.Cmd{tea.Raw("\x1b[18t")}
+	if m.ui != nil {
+		// Ask the terminal for its colors, for bloom's color-blending effects.
+		cmds = append(cmds, m.ui.Init())
 	}
-	// Ask the terminal for its real size. SSH clients on Windows can report
-	// the console buffer size instead of the visible window, which is much
-	// larger; the terminal's own answer arrives as a WindowSizeMsg.
-	return tea.Raw("\x1b[18t")
+	if m.backendTick != nil {
+		cmds = append(cmds, m.backendTick())
+	}
+	return tea.Batch(cmds...)
 }
 
-// NewModel builds the TUI for one session. stores and multiplayer are the
-// backend's adapters; raceDone closes when the session ends.
-func NewModel(termProfile termenv.Profile, foregroundColor termenv.Color, width, height int, sess *ports.Session, stores ports.Stores, multiplayer ports.Multiplayer, raceDone <-chan struct{}) tea.Model {
+type ModelOption func(*model)
+
+func WithScreenColors(fg, bg color.Color) ModelOption {
+	return func(m *model) {
+		if m.ui != nil {
+			m.ui.SetColors(fg, bg)
+		}
+	}
+}
+
+func NewModel(termProfile termenv.Profile, foregroundColor termenv.Color, width, height int, sess *ports.Session, stores ports.Stores, multiplayer ports.Multiplayer, raceDone <-chan struct{}, opts ...ModelOption) tea.Model {
+	ui := bloom.New()
 	themeName := "Magenta"
 	if sess.User != nil && sess.User.Config != nil && sess.User.Config.Theme != "" {
 		themeName = sess.User.Config.Theme
@@ -90,6 +101,8 @@ func NewModel(termProfile termenv.Profile, foregroundColor termenv.Color, width,
 	themeColor := GetThemeColor(themeName)
 
 	m := model{
+		ui:              ui,
+		paletteAnim:     anim.NewPresence(anim.Duration(150 * time.Millisecond)),
 		width:           width,
 		height:          height,
 		stores:          stores,
@@ -100,6 +113,9 @@ func NewModel(termProfile termenv.Profile, foregroundColor termenv.Color, width,
 		termProfile:     termProfile,
 		foregroundColor: foregroundColor,
 		styles:          createStyles(termProfile, foregroundColor, themeColor),
+	}
+	for _, opt := range opts {
+		opt(&m)
 	}
 
 	m.stateMachine = NewStateMachine()

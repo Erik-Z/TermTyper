@@ -27,29 +27,19 @@ const (
 )
 
 var (
-	defaultForeground = color.RGBA{0xe6, 0xe6, 0xe6, 0xff}
-	defaultBackground = color.RGBA{0x0f, 0x11, 0x17, 0xff}
+	DefaultForeground = color.RGBA{0xe6, 0xe6, 0xe6, 0xff}
+	DefaultBackground = color.RGBA{0x0f, 0x11, 0x17, 0xff}
 )
 
-// monoFont is DejaVu Sans Mono: broad Unicode coverage for the box drawing,
-// blocks, arrows and symbols the TUI uses (Go Mono lacks many of them).
-//
 //go:embed fonts/DejaVuSansMono.ttf
 var monoFont []byte
 
-// Config wires one window to one terminal screen.
 type Config struct {
-	// Title is the window title.
-	Title string
-	// Screen is the terminal grid to render. It is required.
-	Screen *Screen
-	// OnInput, when set, receives the terminal bytes for keyboard input.
-	OnInput func(p []byte)
-	// OnResize, when set, is called whenever the grid size in cells changes.
-	OnResize func(cols, rows int)
-	// Done, when closed, makes the game return ebiten.Termination.
-	Done <-chan struct{}
-	// InitialScale is the font scale; 0 means defaultScale.
+	Title        string
+	Screen       *Screen
+	OnInput      func(p []byte)
+	OnResize     func(cols, rows int)
+	Done         <-chan struct{}
 	InitialScale int
 }
 
@@ -66,8 +56,6 @@ type Game struct {
 	lastRows     int
 }
 
-// NewGame prepares the font and returns a game for cfg. It does not open a
-// window; pass the result to ebiten.RunGame (or Run below).
 func NewGame(cfg Config) (*Game, error) {
 	if cfg.Screen == nil {
 		return nil, errors.New("ebitenwindow: nil screen")
@@ -81,9 +69,6 @@ func NewGame(cfg Config) (*Game, error) {
 	return g, nil
 }
 
-// setScale rebuilds the font face. Cell size is the font advance times the
-// scale: the face is created at baseFontSize×scale, so its advance is the
-// base advance scaled up.
 func (g *Game) setScale(scale int) {
 	if scale == 0 {
 		scale = defaultScale
@@ -100,9 +85,6 @@ func (g *Game) setScale(scale int) {
 	g.cellH = math.Max(1, math.Ceil(metrics.HAscent+metrics.HDescent))
 }
 
-// gridSize is how many cells fit in the drawable area at the current scale.
-// It uses the size Layout reports (the real drawable), not the window size,
-// which diverge on scaled displays.
 func (g *Game) gridSize() (cols, rows int) {
 	width, height := g.viewW, g.viewH
 	if width <= 0 || height <= 0 {
@@ -113,7 +95,6 @@ func (g *Game) gridSize() (cols, rows int) {
 	return cols, rows
 }
 
-// Update implements ebiten.Game.
 func (g *Game) Update() error {
 	select {
 	case <-g.cfg.Done:
@@ -122,7 +103,6 @@ func (g *Game) Update() error {
 	}
 
 	mods := currentMods()
-	// Zoom is on Ctrl so plain +/- still reach the typing test as input.
 	if mods.ctrl && !mods.alt {
 		switch {
 		case inpututil.IsKeyJustPressed(ebiten.KeyEqual), inpututil.IsKeyJustPressed(ebiten.KeyNumpadAdd):
@@ -151,9 +131,8 @@ func (g *Game) Update() error {
 	return nil
 }
 
-// Draw implements ebiten.Game.
 func (g *Game) Draw(screen *ebiten.Image) {
-	screen.Fill(defaultBackground)
+	screen.Fill(DefaultBackground)
 	snap := g.cfg.Screen.Snapshot()
 
 	for row := 0; row < snap.Rows; row++ {
@@ -187,27 +166,24 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		// A terminal cursor is a block: fill the cell and invert its glyph.
 		x := float64(snap.CursorX) * g.cellW
 		y := float64(snap.CursorY) * g.cellH
-		vector.DrawFilledRect(screen, float32(x), float32(y), float32(g.cellW), float32(g.cellH), defaultForeground, false)
+		vector.DrawFilledRect(screen, float32(x), float32(y), float32(g.cellW), float32(g.cellH), DefaultForeground, false)
 
 		if cell := snap.At(snap.CursorY, snap.CursorX); cell.Width > 0 {
 			op := &text.DrawOptions{}
 			op.GeoM.Translate(x, y)
-			op.ColorScale.ScaleWithColor(defaultBackground)
+			op.ColorScale.ScaleWithColor(DefaultBackground)
 			text.Draw(screen, string(cell.Rune)+string(cell.Comb), g.face, op)
 		}
 	}
 }
 
-// drawRun draws consecutive cells starting at column col on row, all sharing
-// one style. Each cell is drawn at its own grid position: drawing the run as
-// one string would advance by the font advance and drift away from the grid.
 func (g *Game) drawRun(dst *ebiten.Image, row, col int, cells []string, fg, bg Color, attr Attr) {
 	x := float64(col) * g.cellW
 	y := float64(row) * g.cellH
 	width := float64(len(cells)) * g.cellW
 
-	fgColor := resolveColor(fg, defaultForeground)
-	bgColor := resolveColor(bg, defaultBackground)
+	fgColor := resolveColor(fg, DefaultForeground)
+	bgColor := resolveColor(bg, DefaultBackground)
 	if attr&AttrReverse != 0 {
 		fgColor, bgColor = bgColor, fgColor
 	}
@@ -228,8 +204,7 @@ func (g *Game) drawRun(dst *ebiten.Image, row, col int, cells []string, fg, bg C
 		text.Draw(dst, s, g.face, op)
 
 		if attr&AttrBold != 0 {
-			// text v2 has no bold face for a single font: a one pixel offset
-			// double draw is a cheap approximation.
+
 			bold := &text.DrawOptions{}
 			bold.GeoM.Translate(cellX+1, y)
 			bold.ColorScale.ScaleWithColor(fgColor)
@@ -243,8 +218,6 @@ func (g *Game) drawRun(dst *ebiten.Image, row, col int, cells []string, fg, bg C
 	}
 }
 
-// Layout implements ebiten.Game: one logical pixel per window pixel. The size
-// is kept for the grid calculation.
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	g.viewW, g.viewH = max(outsideWidth, 1), max(outsideHeight, 1)
 	return g.viewW, g.viewH

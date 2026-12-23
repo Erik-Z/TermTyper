@@ -1,10 +1,100 @@
 package words
 
 import (
+	"math/rand/v2"
 	"strings"
 	"testing"
 	"unicode"
 )
+
+// seededGenerator makes a generator with a repeatable random source.
+func seededGenerator(language string) *WordGenerator {
+	gen := NewGenerator()
+	gen.Language = language
+	gen.Rand = rand.New(rand.NewPCG(7, 11))
+	return &gen
+}
+
+func TestPunctuationLastWordEndsSentence(t *testing.T) {
+	gen := seededGenerator("english")
+	for i := 0; i < 100; i++ {
+		word := gen.punctuateWord("word", "word", 9, 10)
+		if last := getLastChar(word); !strings.ContainsAny(last, ".!?") {
+			t.Fatalf("last word %q does not end with a sentence ender", word)
+		}
+	}
+}
+
+func TestPunctuationHasNoDoubledMarks(t *testing.T) {
+	for _, language := range []string{"english", "english_1k", "english_450k"} {
+		gen := seededGenerator(language)
+		gen.Count = 200
+		gen.Punctuation = true
+
+		text := string(gen.Generate())
+		for _, bad := range []string{".,", ",,"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s: %q in %q", language, bad, text)
+			}
+		}
+	}
+}
+
+func TestPunctuationCapitalizesAfterSentence(t *testing.T) {
+	gen := seededGenerator("english")
+	for _, previous := range []string{"word.", "word?", "word!"} {
+		word := gen.punctuateWord(previous, "next", 3, 10)
+		if first := []rune(word)[0]; !unicode.IsUpper(first) {
+			t.Errorf("after %q got %q, want a capital", previous, word)
+		}
+	}
+}
+
+func TestContractionKeepsCase(t *testing.T) {
+	gen := seededGenerator("english")
+	for _, tc := range []struct{ in, prefix string }{
+		{"It", "It"},
+		{"it", "it"},
+		{"IT", "IT"},
+	} {
+		got := gen.contract(tc.in)
+		if !strings.HasPrefix(got, tc.prefix) {
+			t.Errorf("contract(%q) = %q, want prefix %q", tc.in, got, tc.prefix)
+		}
+		if !strings.Contains(got, "'") {
+			t.Errorf("contract(%q) = %q, want a contraction", tc.in, got)
+		}
+	}
+}
+
+func TestCodeLanguagesEmitSymbols(t *testing.T) {
+	gen := seededGenerator("code_javascript")
+	for i := 0; i < 1000; i++ {
+		word := gen.punctuateWord("x", "word", 5, 10)
+		for _, r := range word {
+			if strings.ContainsRune("{}[]();=+%/<>&|*^-`", r) {
+				return
+			}
+		}
+	}
+	t.Fatal("code punctuation never emitted a symbol")
+}
+
+func TestPunctuationOffAndOverride(t *testing.T) {
+	gen := NewGenerator()
+
+	if got := gen.decorateWord("", "word", 0, 1); got != "word" {
+		t.Errorf("punctuation off was decorated: %q", got)
+	}
+
+	gen.Punctuation = true
+	gen.Punctuate = func(previousWord, currentWord string, index, maxIndex int) string {
+		return "override"
+	}
+	if got := gen.decorateWord("", "word", 0, 1); got != "override" {
+		t.Errorf("override not used: %q", got)
+	}
+}
 
 func TestGenerateWithPunctuation(t *testing.T) {
 	gen := NewGenerator()

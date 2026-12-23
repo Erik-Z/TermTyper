@@ -3,7 +3,7 @@
 A terminal typing test — play it locally or over SSH.
 
 [![Deploy](https://github.com/Erik-Z/TermTyper/actions/workflows/deploy.yml/badge.svg)](https://github.com/Erik-Z/TermTyper/actions/workflows/deploy.yml)
-[![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](https://go.dev)
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![SSH](https://img.shields.io/badge/play%20over-SSH-4D4D4D?logo=gnubash&logoColor=white)](#play-over-ssh)
 
 ![Demo](assets/demo.gif)

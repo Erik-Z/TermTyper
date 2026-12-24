@@ -32,22 +32,22 @@ func TestLevelForXP(t *testing.T) {
 
 func TestXPForTest(t *testing.T) {
 	tests := []struct {
-		name     string
-		wpm      float64
-		accuracy float64
-		want     int
+		name       string
+		wordsTyped int
+		accuracy   float64
+		want       int
 	}{
-		{"perfect", 100, 100, 100},
-		{"scaled by accuracy", 50, 80, 40},
-		{"accuracy capped", 100, 150, 100},
+		{"perfect", 100, 100, 200},
+		{"scaled by accuracy", 50, 80, 80},
+		{"accuracy capped", 100, 150, 200},
 		{"negative accuracy floors", 100, -10, 0},
-		{"no speed", 0, 100, 0},
+		{"no words", 0, 100, 0},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := XPForTest(tt.wpm, tt.accuracy); got != tt.want {
-				t.Errorf("XPForTest(%v, %v) = %d, want %d", tt.wpm, tt.accuracy, got, tt.want)
+			if got := XPForTest(tt.wordsTyped, tt.accuracy); got != tt.want {
+				t.Errorf("XPForTest(%v, %v) = %d, want %d", tt.wordsTyped, tt.accuracy, got, tt.want)
 			}
 		})
 	}
@@ -79,8 +79,8 @@ func TestFromHistory(t *testing.T) {
 	if report.TotalWords != 100 || report.TotalChars != 500 || report.Mistakes != 6 {
 		t.Errorf("totals = (%d, %d, %d), want (100, 500, 6)", report.TotalWords, report.TotalChars, report.Mistakes)
 	}
-	if report.Level.XP != 132 { // 80*0.9 + 60*1.0
-		t.Errorf("xp = %d, want 120", report.Level.XP)
+	if report.Level.XP != 188 { // 60*0.9 + 40*1.0, doubled
+		t.Errorf("xp = %d, want 188", report.Level.XP)
 	}
 	if len(report.ByType) != 2 {
 		t.Fatalf("type breakdown = %d entries, want 2", len(report.ByType))

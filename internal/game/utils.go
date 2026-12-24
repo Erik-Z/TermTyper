@@ -15,7 +15,7 @@ func saveTestResult(context *StateContext, outcome typing.TestOutcome, testType 
 		return
 	}
 
-	xp := stats.XPForTest(outcome.WPM, outcome.Accuracy)
+	xp := stats.XPForTest(outcome.RawInputCount/5, outcome.Accuracy)
 	if outcome.Failed {
 		xp = int(math.Ceil(float64(xp) / 10.0))
 	}

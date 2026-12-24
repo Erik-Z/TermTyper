@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"termtyper/internal/ports"
@@ -25,6 +26,7 @@ func NewSQLiteStore(db *sql.DB) *SQLiteStore {
 }
 
 func (s *SQLiteStore) CreateUser(email, password, displayName string) (*ports.ApplicationUser, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -78,6 +80,7 @@ func (s *SQLiteStore) AuthenticateUser(email, password string) (*ports.Applicati
 		userID         int64
 		displayName    string
 	)
+	email = strings.ToLower(strings.TrimSpace(email))
 
 	err := s.db.QueryRow(
 		"SELECT id, email, password, salt, display_name FROM users WHERE email = ?",
@@ -105,6 +108,7 @@ func (s *SQLiteStore) AuthenticateUser(email, password string) (*ports.Applicati
 }
 
 func (s *SQLiteStore) EmailExists(email string) (bool, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
 	var emailFromDb string
 	err := s.db.QueryRow("SELECT email FROM users WHERE email = ?", email).Scan(&emailFromDb)
 	switch {

@@ -76,7 +76,7 @@ func (h *ResultsHandler) Render(m *model) string {
 	content := []string{
 		fmt.Sprintf("WPM: %d", int(h.outcome.WPM)),
 		fmt.Sprintf("Accuracy: %.1f%%", h.outcome.Accuracy),
-		fmt.Sprintf("XP: +%d", stats.XPForTest(h.outcome.WPM, h.outcome.Accuracy)),
+		fmt.Sprintf("XP: +%d", stats.XPForTest(h.outcome.RawInputCount/5, h.outcome.Accuracy)),
 	}
 
 	var menuItems []string

@@ -64,7 +64,7 @@ func FromHistory(records []ports.TestRecord) Report {
 		if r.WPM > report.BestWPM {
 			report.BestWPM = r.WPM
 		}
-		xp += XPForTest(r.WPM, r.Accuracy)
+		xp += XPForTest(r.WordsTyped, r.Accuracy)
 
 		ts := byType[r.TestType]
 		if ts == nil {
@@ -114,12 +114,12 @@ func (r Report) WithLifetime(l ports.LifetimeStats) Report {
 	return r
 }
 
-func XPForTest(wpm, accuracy float64) int {
-	if wpm <= 0 {
+func XPForTest(wordsTyped int, accuracy float64) int {
+	accuracy = math.Min(math.Max(accuracy, 0), 100)
+	if wordsTyped <= 0 {
 		return 0
 	}
-	accuracy = math.Min(math.Max(accuracy, 0), 100)
-	return int(math.Round(wpm * accuracy / 100))
+	return int(math.Round(float64(wordsTyped) * accuracy / 100 * 2))
 }
 
 func LevelForXP(xp int) Level {

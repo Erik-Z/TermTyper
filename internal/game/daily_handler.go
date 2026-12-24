@@ -233,7 +233,7 @@ func (h *DailyChallengeHandler) finish(context *StateContext) {
 	h.finished = true
 
 	h.outcome = h.engine.Outcome(elapsed)
-	h.xp = stats.XPForTest(h.outcome.WPM, h.outcome.Accuracy)
+	h.xp = stats.XPForTest(h.outcome.RawInputCount/5, h.outcome.Accuracy)
 
 	user := context.model.session.User
 	if user == nil || user.Id <= 0 || context.model.stores.Daily == nil {

@@ -29,31 +29,23 @@ func newTestMainMenu(t *testing.T) (*MainMenuHandler, *model) {
 	return NewMainMenuHandler(m.session.User, m), m
 }
 
-func TestMainMenuGridNavigation(t *testing.T) {
+func TestMainMenuListNavigation(t *testing.T) {
 	tests := []struct {
 		name  string
 		start int
 		key   tea.KeyPressMsg
 		want  int
 	}{
-		{"down moves one row", 0, keyPress(tea.KeyDown, ""), 2},
-		{"j moves one row", 3, keyPress('j', "j"), 5},
-		{"up moves one row", 4, keyPress(tea.KeyUp, ""), 2},
-		{"k moves one row", 4, keyPress('k', "k"), 2},
-		{"right moves one column", 0, keyPress(tea.KeyRight, ""), 1},
-		{"l moves one column", 2, keyPress('l', "l"), 3},
-		{"left moves one column", 3, keyPress(tea.KeyLeft, ""), 2},
-		{"h moves one column", 1, keyPress('h', "h"), 0},
-		{"up wraps to the last row", 0, keyPress(tea.KeyUp, ""), 6},
-		{"k wraps to the last row", 1, keyPress('k', "k"), 6},
-		{"down moves to the last row", 4, keyPress(tea.KeyDown, ""), 6},
-		{"j wraps to the first row", 6, keyPress('j', "j"), 0},
-		{"left wraps to the last column", 0, keyPress(tea.KeyLeft, ""), 1},
-		{"h wraps to the last column", 2, keyPress('h', "h"), 3},
-		{"right wraps to the first column", 1, keyPress(tea.KeyRight, ""), 0},
-		{"right moves one column on the last row", 4, keyPress(tea.KeyRight, ""), 5},
-		{"right wraps on the last row", 5, keyPress(tea.KeyRight, ""), 4},
-		{"right on the short row stays", 6, keyPress(tea.KeyRight, ""), 6},
+		{"down moves one item", 0, keyPress(tea.KeyDown, ""), 1},
+		{"j moves one item", 2, keyPress('j', "j"), 3},
+		{"up moves one item", 4, keyPress(tea.KeyUp, ""), 3},
+		{"k moves one item", 4, keyPress('k', "k"), 3},
+		{"up wraps to last item", 0, keyPress(tea.KeyUp, ""), 6},
+		{"k wraps to last item", 0, keyPress('k', "k"), 6},
+		{"down wraps to first item", 6, keyPress(tea.KeyDown, ""), 0},
+		{"j wraps to first item", 6, keyPress('j', "j"), 0},
+		{"end jumps to last item", 1, keyPress(tea.KeyEnd, ""), 6},
+		{"home jumps to first item", 5, keyPress(tea.KeyHome, ""), 0},
 	}
 
 	for _, tt := range tests {
@@ -81,7 +73,7 @@ func TestMainMenuCursorStartsAtFirstItem(t *testing.T) {
 	}
 }
 
-func TestMainMenuEnterDispatchesEveryItem(t *testing.T) {
+func TestMainMenuEnterAndNumberKeysDispatchEveryItem(t *testing.T) {
 	tests := []struct {
 		item      string
 		wantState StateType
@@ -90,10 +82,10 @@ func TestMainMenuEnterDispatchesEveryItem(t *testing.T) {
 		{"Timer", StateTimerTest, &TimerTestHandler{}},
 		{"Word Count", StateWordCountTest, &WordCountTestHandler{}},
 		{"Zen", StateZenMode, &ZenModeHandler{}},
-		{"Profile", StateProfile, &ProfileHandler{}},
-		{"Leaderboard", StateLeaderboard, &LeaderboardHandler{}},
 		{"Daily", StateDaily, &DailyHandler{}},
 		{"Race", StateRace, &RaceHandler{}},
+		{"Profile", StateProfile, &ProfileHandler{}},
+		{"Leaderboard", StateLeaderboard, &LeaderboardHandler{}},
 	}
 
 	m := &model{
@@ -111,7 +103,7 @@ func TestMainMenuEnterDispatchesEveryItem(t *testing.T) {
 		t.Run(tt.item, func(t *testing.T) {
 			h := &MainMenuHandler{
 				BaseStateHandler:       NewBaseStateHandler(StateMainMenu),
-				MainMenuSelection:      []string{"Timer", "Word Count", "Zen", "Profile", "Leaderboard", "Daily", "Race"},
+				MainMenuSelection:      append([]string(nil), defaultMainMenuItems...),
 				cursor:                 index,
 				currentUser:            user,
 				timerTestWordGenerator: words.NewGenerator(),
@@ -119,17 +111,39 @@ func TestMainMenuEnterDispatchesEveryItem(t *testing.T) {
 			}
 
 			next, _ := h.HandleInput(keyPress(tea.KeyEnter, ""), &StateContext{model: m})
-
 			if next == nil {
 				t.Fatalf("enter on %q returned no handler", tt.item)
 			}
 			if got := next.GetStateType(); got != tt.wantState {
-				t.Errorf("state = %d, want %d", got, tt.wantState)
+				t.Errorf("enter state = %d, want %d", got, tt.wantState)
 			}
 			if got, want := typeName(next), typeName(tt.wantType); got != want {
-				t.Errorf("handler = %s, want %s", got, want)
+				t.Errorf("enter handler = %s, want %s", got, want)
+			}
+
+			// Numeric jump 1..7 opens the item from any cursor position.
+			h.cursor = 0
+			digit := rune('1' + index)
+			jumped, _ := h.HandleInput(keyPress(digit, string(digit)), &StateContext{model: m})
+			if jumped == nil || jumped.GetStateType() != tt.wantState {
+				t.Errorf("key %q state = %v, want %d", string(digit), jumped, tt.wantState)
 			}
 		})
+	}
+}
+
+func TestMainMenuClickSelectsThenOpens(t *testing.T) {
+	h, m := newTestMainMenu(t)
+	ctx := &StateContext{model: m}
+
+	next, _ := h.HandleInput(mainMenuClickMsg{index: 4}, ctx)
+	if next != h || h.cursor != 4 {
+		t.Fatalf("first click should select index 4; cursor=%d handler=%T", h.cursor, next)
+	}
+
+	opened, _ := h.HandleInput(mainMenuClickMsg{index: 4}, ctx)
+	if opened == nil || opened.GetStateType() != StateRace {
+		t.Fatalf("second click on selected item should open Race, got %T", opened)
 	}
 }
 
@@ -149,58 +163,89 @@ func TestMainMenuEscLogsOut(t *testing.T) {
 func TestMainMenuRenderFitsAndShowsEveryItem(t *testing.T) {
 	h, m := newTestMainMenu(t)
 
-	out := h.Render(m)
-	lines := strings.Split(out, "\n")
+	for _, size := range [][2]int{{120, 40}, {80, 24}, {60, 20}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m.width, m.height = size[0], size[1]
+			out := h.Render(m)
+			lines := strings.Split(out, "\n")
 
-	if len(lines) > m.height-2 {
-		t.Errorf("height = %d lines, want at most %d", len(lines), m.height-2)
-	}
-	for i, line := range lines {
-		if w := lipgloss.Width(line); w > m.width-2 {
-			t.Errorf("line %d width = %d, want at most %d", i, w, m.width-2)
-		}
-	}
+			if len(lines) > m.height-2 {
+				t.Errorf("height = %d lines, want at most %d", len(lines), m.height-2)
+			}
+			for i, line := range lines {
+				if w := lipgloss.Width(line); w > m.width-2 {
+					t.Errorf("line %d width = %d, want at most %d", i, w, m.width-2)
+				}
+			}
 
-	plain := dropAnsiCodes(out)
-	for _, item := range h.MainMenuSelection {
-		if got := strings.Count(plain, item); got != 1 {
-			t.Errorf("item %q appears %d times, want exactly once", item, got)
-		}
-	}
-	if !strings.Contains(plain, "TermTyper - Welcome") {
-		t.Error("welcome title is missing")
+			plain := dropAnsiCodes(out)
+			for _, item := range h.MainMenuSelection {
+				if got := strings.Count(plain, item); got != 1 {
+					t.Errorf("item %q appears %d times, want exactly once:\n%s", item, got, plain)
+				}
+			}
+			if !strings.Contains(plain, "TermTyper") {
+				t.Error("brand header is missing")
+			}
+			if !strings.Contains(plain, "Guest") {
+				t.Error("player identity is missing")
+			}
+
+			// Wide and standard views show the right-hand detail pane; the
+			// 60-column floor folds it away cleanly.
+			hasDetail := strings.Contains(plain, "Timed Sprint")
+			wantDetail := (size[0] - 2) >= mainMenuSplitMinW
+			if hasDetail != wantDetail {
+				t.Errorf("detail pane shown = %v, want %v:\n%s", hasDetail, wantDetail, plain)
+			}
+
+			if wantDetail {
+				for idx := range h.MainMenuSelection {
+					h.cursor = idx
+					card := dropAnsiCodes(h.Render(m))
+					if strings.Contains(card, "…") {
+						t.Errorf("cursor %d (%s) truncated at %dx%d:\n%s", idx, h.MainMenuSelection[idx], size[0], size[1], card)
+					}
+				}
+				h.cursor = 0
+			}
+		})
 	}
 }
 
-func TestMainMenuColumnsAlign(t *testing.T) {
-	h, m := newTestMainMenu(t)
+func TestMainMenuDetailFollowsCursorAndShowsStats(t *testing.T) {
+	history := &fakeHistoryStore{
+		records: []ports.TestRecord{
+			{TestType: "timer", WPM: 84.2, Accuracy: 96, Duration: 30},
+			{TestType: "words", WPM: 91.0, Accuracy: 98, Duration: 25},
+		},
+		lifetime: ports.LifetimeStats{XP: 340, Tests: 2, Duration: 55},
+	}
+	user := profileTestUser()
+	m := &model{
+		width:   80,
+		height:  24,
+		session: &ports.Session{User: user},
+		styles:  testStyles(),
+		stores:  ports.Stores{History: history},
+	}
 
-	rows := strings.Split(dropAnsiCodes(h.Render(m)), "\n")
-	var menuRows []string
-	for _, row := range rows {
-		if strings.Contains(row, "Timer") || strings.Contains(row, "Zen") || strings.Contains(row, "Leaderboard") {
-			menuRows = append(menuRows, row)
+	h := NewMainMenuHandler(user, m)
+	h.OnEnter(&StateContext{model: m})
+
+	plain := dropAnsiCodes(h.Render(m))
+	for _, want := range []string{"Timed Sprint", "84.2 best", "1 test"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("Timer preview missing %q:\n%s", want, plain)
 		}
 	}
-	if len(menuRows) != 3 {
-		t.Fatalf("found %d menu rows, want 3", len(menuRows))
-	}
 
-	wantColumn := strings.Index(menuRows[0], "Word Count")
-	for i, row := range menuRows {
-		var second string
-		switch i {
-		case 0:
-			second = "Word Count"
-		case 1:
-			second = "Profile"
-		case 2:
-			second = "Daily"
-		default:
-			continue // the last row is short
-		}
-		if got := strings.Index(row, second); got != wantColumn {
-			t.Errorf("row %d second column starts at %d, want %d", i, got, wantColumn)
+	// Move to Profile (index 5) and verify the analytics summary updates.
+	h.cursor = 5
+	plain = dropAnsiCodes(h.Render(m))
+	for _, want := range []string{"Player Analytics", "Level 3", "91.0 best"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("Profile preview missing %q:\n%s", want, plain)
 		}
 	}
 }
@@ -251,7 +296,7 @@ func TestMainMenuShowsLevelFromLifetimeStats(t *testing.T) {
 		t.Errorf("level = %d, want 3", h.level)
 	}
 	if plain := dropAnsiCodes(h.Render(m)); !strings.Contains(plain, "Level 3") {
-		t.Errorf("welcome line does not show the level:\n%s", plain)
+		t.Errorf("header does not show the level:\n%s", plain)
 	}
 }
 
@@ -279,12 +324,13 @@ func TestMainMenuOmitsLevelWithoutHistory(t *testing.T) {
 			}
 
 			h := NewMainMenuHandler(tt.user, m)
+			h.OnEnter(&StateContext{model: m})
 
 			if h.level != 0 {
 				t.Errorf("level = %d, want 0", h.level)
 			}
 			if plain := dropAnsiCodes(h.Render(m)); strings.Contains(plain, "Level") {
-				t.Errorf("welcome line should not show a level:\n%s", plain)
+				t.Errorf("menu should not show a level:\n%s", plain)
 			}
 		})
 	}

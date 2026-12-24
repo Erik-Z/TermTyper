@@ -7,6 +7,7 @@ import (
 
 	"termtyper/internal/ports"
 
+	"bloomfx.dev/bloom/anim"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -190,6 +191,52 @@ func TestProfileHandlerNavigatesToPages(t *testing.T) {
 	next, _ = h.HandleInput(keyPress(tea.KeyEnter, ""), context)
 	if next.GetStateType() != StateChangePassword {
 		t.Errorf("enter on Change Password went to state %d", next.GetStateType())
+	}
+}
+
+func TestProfileXPBarShimmersWhileShown(t *testing.T) {
+	m := profileTestModel(80, 24, profileTestUser(), &profileFakeHistoryStore{records: profileTestRecords()})
+	h := NewProfileHandler()
+
+	cmd := h.OnEnter(&StateContext{model: m})
+	if cmd == nil {
+		t.Fatal("a profile with an XP bar should shimmer it")
+	}
+
+	fed := false
+	for _, msg := range runMsgCmds(cmd) {
+		if _, ok := msg.(anim.FrameMsg); !ok {
+			continue
+		}
+		fed = true
+		_, next := h.HandleInput(msg, &StateContext{model: m})
+		if next == nil {
+			t.Error("the shimmer should schedule its next frame")
+		}
+		break
+	}
+	if !fed {
+		t.Fatal("no animation frame from the profile")
+	}
+	if !h.xpShimmer.Animating() {
+		t.Error("the shimmer loop should be running")
+	}
+
+	out := dropAnsiCodes(h.Render(m))
+	if !strings.Contains(out, "Level") {
+		t.Errorf("level line missing:\n%s", out)
+	}
+	if !strings.ContainsAny(out, "█░") {
+		t.Errorf("XP bar missing:\n%s", out)
+	}
+	assertProfileFits(t, out, m)
+}
+
+func TestProfileGuestHasNothingToAnimate(t *testing.T) {
+	m := profileTestModel(80, 24, NewGuestUser(), nil)
+
+	if cmd := NewProfileHandler().OnEnter(&StateContext{model: m}); cmd != nil {
+		t.Error("a guest profile has no XP bar to shimmer")
 	}
 }
 

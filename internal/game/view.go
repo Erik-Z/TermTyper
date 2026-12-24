@@ -39,7 +39,6 @@ func (m model) View() tea.View {
 			panel = m.palette.panel(&m)
 			layer = true
 		} else if m.paletteAnim.Visible() && m.palettePanel != "" {
-			// The palette is fading out: draw its last frame until it's gone.
 			panel = m.palettePanel
 			layer = true
 		}
@@ -71,10 +70,12 @@ func frame(content string, width, height int, styles Styles) string {
 	return frameStyle(styles).Render(inner)
 }
 
-// frameLayout draws the app frame around a bloom layout, which gets the area
-// inside it.
 func frameLayout(content bloom.Child, width, height int, styles Styles) bloom.Child {
 	return bloom.Box(frameStyle(styles), content)
+}
+
+func frameLayoutFx(content bloom.Child, styles Styles, t float64, effects ...fx.Effect) bloom.Child {
+	return bloom.Box(frameStyle(styles), content).BorderFx(t, effects...)
 }
 
 func wrapWithCursor(shouldWrap bool, line string, stringStyle StringStyle) string {

@@ -10,6 +10,8 @@ import (
 	"termtyper/internal/ports"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/anim"
+	"bloomfx.dev/bloom/fx"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -30,10 +32,17 @@ type ProfileHandler struct {
 	report stats.Report
 	loaded bool
 	err    error
+
+	// xpShimmer is the phase of the highlight sweeping the XP bar, running
+	// while the profile is on screen.
+	xpShimmer anim.Sequence
 }
 
 func NewProfileHandler() *ProfileHandler {
-	return &ProfileHandler{BaseStateHandler: NewBaseStateHandler(StateProfile)}
+	return &ProfileHandler{
+		BaseStateHandler: NewBaseStateHandler(StateProfile),
+		xpShimmer:        anim.NewLoop(1400*time.Millisecond, anim.FPS(30)),
+	}
 }
 
 // OnEnter loads the analytics once, when the screen is installed.
@@ -59,10 +68,17 @@ func (h *ProfileHandler) OnEnter(context *StateContext) tea.Cmd {
 	}
 	h.report = stats.FromHistory(records).WithLifetime(lifetime)
 	h.loaded = true
-	return nil
+	// The XP bar is on screen from here on, so its shimmer starts with it.
+	return h.xpShimmer.Loop()
 }
 
 func (h *ProfileHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
+	cmd := anim.Update(msg, &h.xpShimmer)
+	next, nextCmd := h.handleKey(msg, context)
+	return next, tea.Batch(nextCmd, cmd)
+}
+
+func (h *ProfileHandler) handleKey(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		switch msg.String() {
@@ -122,30 +138,50 @@ func (h *ProfileHandler) dashboard(m *model) bloom.Child {
 
 func (h *ProfileHandler) statsPane(m *model, user *ports.ApplicationUser) bloom.Child {
 	styles := m.styles
-	lines := []string{profileTitle(user, styles)}
+	children := []bloom.Child{bloom.Text(profileTitle(user, styles)).Truncate()}
 
 	switch {
 	case user == nil || user.Id <= 0:
-		lines = append(lines, "", style("Sign in to track your analytics.", styles.toEnter))
+		children = append(children,
+			bloom.Fixed(1, nil),
+			bloom.Text(style("Sign in to track your analytics.", styles.toEnter)).Truncate(),
+		)
 	case h.err != nil:
-		lines = append(lines, "", style(h.err.Error(), styles.mistake))
+		children = append(children,
+			bloom.Fixed(1, nil),
+			bloom.Text(style(h.err.Error(), styles.mistake)).Truncate(),
+		)
 	case !h.loaded:
-		lines = append(lines, "", style("loading...", styles.toEnter))
+		children = append(children,
+			bloom.Fixed(1, nil),
+			bloom.Text(style("loading...", styles.toEnter)).Truncate(),
+		)
 	default:
-		lines = append(lines, profileLevelLine(h.report.Level, styles))
+		children = append(children, h.levelLine(h.report.Level, styles))
 		if h.report.Tests == 0 {
-			lines = append(lines, "", style("No tests yet. Finish a test to see your analytics.", styles.toEnter))
+			children = append(children,
+				bloom.Fixed(1, nil),
+				bloom.Text(style("No tests yet. Finish a test to see your analytics.", styles.toEnter)).Truncate(),
+			)
 		} else {
 			height := NewScreen(m.width, m.height, styles).InnerHeight()
-			lines = append(lines, h.statsLines(h.report, styles, height)...)
+			for _, line := range h.statsLines(h.report, styles, height) {
+				children = append(children, bloom.Text(line).Truncate())
+			}
 		}
 	}
 
-	children := make([]bloom.Child, len(lines))
-	for i, line := range lines {
-		children[i] = bloom.Text(line).Truncate()
-	}
 	return bloom.Centered(bloom.Column(children...))
+}
+
+// levelLine is the level row, with the XP bar shimmering.
+func (h *ProfileHandler) levelLine(level stats.Level, styles Styles) bloom.Child {
+	return bloom.Row(
+		bloom.Text(style(fmt.Sprintf("Level %d", level.Number), styles.themeFunc)).Truncate(),
+		bloom.Text("  ").Truncate(),
+		bloom.Transition(h.xpShimmer.Float(), bloom.Text(style(profileLevelBar(level), styles.themeFunc)), fx.Shimmer{}),
+		bloom.Text(style(fmt.Sprintf("  %d/%d XP", level.Into, level.Required), styles.toEnter)).Truncate(),
+	)
 }
 
 func (h *ProfileHandler) navPane(styles Styles) bloom.Child {
@@ -245,20 +281,15 @@ func profileTitle(user *ports.ApplicationUser, styles Styles) string {
 	return title + "  " + style(name, styles.correct)
 }
 
-func profileLevelLine(level stats.Level, styles Styles) string {
-	barWidth := profileBarWidth
-
+// profileLevelBar is the XP bar: filled blocks for the progress into the
+// level, unfilled for what remains.
+func profileLevelBar(level stats.Level) string {
 	filled := 0
 	if level.Required > 0 {
-		filled = int(math.Round(float64(level.Into) / float64(level.Required) * float64(barWidth)))
+		filled = int(math.Round(float64(level.Into) / float64(level.Required) * float64(profileBarWidth)))
 	}
-	filled = min(max(filled, 0), barWidth)
-	bar := strings.Repeat("█", filled) + strings.Repeat("░", barWidth-filled)
-
-	return fmt.Sprintf("%s  %s  %s",
-		style(fmt.Sprintf("Level %d", level.Number), styles.themeFunc),
-		style(bar, styles.themeFunc),
-		style(fmt.Sprintf("%d/%d XP", level.Into, level.Required), styles.toEnter))
+	filled = min(max(filled, 0), profileBarWidth)
+	return strings.Repeat("█", filled) + strings.Repeat("░", profileBarWidth-filled)
 }
 
 // profileSparkline scales the series between its min and max onto block runes.

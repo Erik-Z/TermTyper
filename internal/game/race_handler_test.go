@@ -9,11 +9,10 @@ import (
 	"termtyper/internal/game/typing"
 	"termtyper/internal/ports"
 
+	"bloomfx.dev/bloom/anim"
 	tea "charm.land/bubbletea/v2"
 )
 
-// fakeMultiplayer satisfies ports.Multiplayer without the real hub, so the
-// game tests never reach into the SSH backend.
 type fakeMultiplayer struct{}
 
 func (fakeMultiplayer) Join(name string, newTarget func() []rune, notify func(ports.RaceEvent), done <-chan struct{}) ports.RaceSession {
@@ -42,6 +41,71 @@ func raceTestHandler(t *testing.T) (*RaceHandler, *model, chan ports.RaceEvent) 
 		stores:  ports.Stores{History: &fakeHistoryStore{}},
 	}
 	return NewRaceHandler(fakeMultiplayer{}, inbox, nil, m.session.User), m, inbox
+}
+
+func TestRaceCountdownNumberFadesIn(t *testing.T) {
+	m := typingTestModel(80, 24)
+	h := NewRaceHandler(fakeMultiplayer{}, make(chan ports.RaceEvent, 1), nil, m.session.User)
+	h.phase = raceCountdown
+	h.engine = typing.New([]rune("hello world"))
+
+	h.startAt = time.Now().Add(2990 * time.Millisecond)
+	plain := dropAnsiCodes(m.ui.View(m.width, m.height, h.RenderLayout(m)).Content)
+	if strings.Contains(plain, "3  you") {
+		t.Errorf("countdown number should be faded out at first:\n%s", plain)
+	}
+	if !strings.Contains(plain, "you 0%") {
+		t.Errorf("header missing behind the faded number:\n%s", plain)
+	}
+
+	// Half a second into its second, the number has fully faded in.
+	h.startAt = time.Now().Add(2500 * time.Millisecond)
+	plain = dropAnsiCodes(m.ui.View(m.width, m.height, h.RenderLayout(m)).Content)
+	if !strings.Contains(plain, "3  you") {
+		t.Errorf("countdown number should have faded in:\n%s", plain)
+	}
+}
+
+func TestRaceChaseLoopRunsAndStops(t *testing.T) {
+	m := typingTestModel(80, 24)
+	h := NewRaceHandler(fakeMultiplayer{}, make(chan ports.RaceEvent, 1), nil, m.session.User)
+	context := &StateContext{model: m}
+	h.phase = raceTyping
+	h.engine = typing.New([]rune("hello world"))
+
+	if cmd := h.startAIRace(); cmd == nil {
+		t.Fatal("starting a race should start its motion loop")
+	}
+
+	cmd := h.raceFx.Loop()
+	if !h.raceFx.Animating() {
+		t.Fatal("the chase loop should be running")
+	}
+	fed := false
+	for _, msg := range runMsgCmds(cmd) {
+		if _, ok := msg.(anim.FrameMsg); !ok {
+			continue
+		}
+		fed = true
+		_, next := h.HandleInput(msg, context)
+		if next == nil {
+			t.Error("the loop should schedule its next frame")
+		}
+		break
+	}
+	if !fed {
+		t.Fatal("no animation frame from the race loop")
+	}
+
+	h.endAIRace(context, true)
+	if h.raceFx.Animating() {
+		t.Error("the loop should stop when the race ends")
+	}
+
+	// The chase sits on the frame border while typing, and nowhere else.
+	if plain := dropAnsiCodes(m.ui.View(m.width, m.height, h.RenderLayout(m)).Content); plain == "" {
+		t.Error("race view empty")
+	}
 }
 
 func TestRaceMenuRendersOptions(t *testing.T) {

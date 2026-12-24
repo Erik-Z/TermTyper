@@ -12,16 +12,16 @@ import (
 	"termtyper/internal/ports"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/anim"
+	"bloomfx.dev/bloom/fx"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 )
 
-// raceEventMsg delivers a hub event into this session's program.
 type raceEventMsg ports.RaceEvent
 
 type raceTickMsg time.Time
 
-// waitForRaceEvent blocks until the hub sends something or the session ends.
 func waitForRaceEvent(inbox <-chan ports.RaceEvent, done <-chan struct{}) tea.Cmd {
 	return func() tea.Msg {
 		select {
@@ -60,7 +60,6 @@ var aiDifficulties = []struct {
 	{"impossible", 250},
 }
 
-// RaceHandler runs one player's side of a 1v1 race.
 type RaceHandler struct {
 	*BaseStateHandler
 	hub   ports.Multiplayer
@@ -94,6 +93,8 @@ type RaceHandler struct {
 
 	outcome typing.TestOutcome
 	saved   bool
+
+	raceFx anim.Sequence
 }
 
 func NewRaceHandler(hub ports.Multiplayer, inbox chan ports.RaceEvent, done <-chan struct{}, user *ports.ApplicationUser) *RaceHandler {
@@ -105,10 +106,17 @@ func NewRaceHandler(hub ports.Multiplayer, inbox chan ports.RaceEvent, done <-ch
 		user:             user,
 		phase:            raceMenu,
 		spinner:          spinner.New(spinner.WithSpinner(spinner.Dot)),
+		raceFx:           anim.NewLoop(1500*time.Millisecond, anim.FPS(30)),
 	}
 }
 
 func (h *RaceHandler) HandleInput(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
+	cmd := anim.Update(msg, &h.raceFx)
+	next, nextCmd := h.handleMsg(msg, context)
+	return next, tea.Batch(nextCmd, cmd)
+}
+
+func (h *RaceHandler) handleMsg(msg tea.Msg, context *StateContext) (StateHandler, tea.Cmd) {
 	switch msg := msg.(type) {
 	case raceEventMsg:
 		return h.applyEvent(ports.RaceEvent(msg), context)
@@ -239,6 +247,7 @@ func (h *RaceHandler) handleKey(msg tea.KeyPressMsg, context *StateContext) (Sta
 				} else {
 					h.player.Finish(h.outcome.WPM)
 					h.phase = raceDone
+					h.raceFx.Stop()
 				}
 			} else if !h.ai {
 				h.player.Progress(h.engine.Progress(), h.engine.Outcome(elapsed).WPM)
@@ -267,7 +276,6 @@ func (h *RaceHandler) handleKey(msg tea.KeyPressMsg, context *StateContext) (Sta
 	return h, nil
 }
 
-// applyEvent folds one hub event into the screen.
 func (h *RaceHandler) applyEvent(event ports.RaceEvent, context *StateContext) (StateHandler, tea.Cmd) {
 	switch event.Kind {
 	case ports.RaceWaiting:
@@ -278,6 +286,7 @@ func (h *RaceHandler) applyEvent(event ports.RaceEvent, context *StateContext) (
 		if h.oppLeft {
 			h.phase = raceDone
 		}
+		h.raceFx.Stop()
 
 	case ports.RaceStarted:
 		h.code = event.Room
@@ -292,7 +301,7 @@ func (h *RaceHandler) applyEvent(event ports.RaceEvent, context *StateContext) (
 		h.saved = false
 		h.outcome = typing.TestOutcome{}
 		h.phase = raceCountdown
-		return h, tea.Batch(raceTick(), waitForRaceEvent(h.inbox, h.done))
+		return h, tea.Batch(raceTick(), waitForRaceEvent(h.inbox, h.done), h.raceFx.Loop())
 
 	case ports.RaceProgress:
 		h.oppProgress = event.OpponentProgress
@@ -307,6 +316,7 @@ func (h *RaceHandler) applyEvent(event ports.RaceEvent, context *StateContext) (
 		}
 		h.persist(context)
 		h.phase = raceDone
+		h.raceFx.Stop()
 
 	case ports.RaceOpponentLeft:
 		h.oppLeft = true
@@ -316,7 +326,6 @@ func (h *RaceHandler) applyEvent(event ports.RaceEvent, context *StateContext) (
 	return h, tea.Batch(waitForRaceEvent(h.inbox, h.done), h.spinner.Tick)
 }
 
-// persist stores this player's race result once.
 func (h *RaceHandler) persist(context *StateContext) {
 	if h.saved {
 		return
@@ -330,7 +339,6 @@ func (h *RaceHandler) persist(context *StateContext) {
 	saveTestResult(context, h.outcome, "race", 0, punctuation)
 }
 
-// startAIRace begins a race against the computer at the selected difficulty.
 func (h *RaceHandler) startAIRace() tea.Cmd {
 	difficulty := aiDifficulties[h.aiCursor]
 
@@ -351,11 +359,9 @@ func (h *RaceHandler) startAIRace() tea.Cmd {
 	h.outcome = typing.TestOutcome{}
 	h.phase = raceCountdown
 
-	return raceTick()
+	return tea.Batch(raceTick(), h.raceFx.Loop())
 }
 
-// advanceAI moves the computer forward a little faster or slower each tick,
-// with the odd hesitation, so it types like a person rather than a metronome.
 func (h *RaceHandler) advanceAI(context *StateContext) tea.Cmd {
 	now := time.Now()
 	dt := now.Sub(h.aiLastTick).Seconds()
@@ -378,7 +384,6 @@ func (h *RaceHandler) advanceAI(context *StateContext) tea.Cmd {
 	return nil
 }
 
-// endAIRace closes a vs-AI race and stores the result once.
 func (h *RaceHandler) endAIRace(context *StateContext, playerWon bool) {
 	if h.outcome.Duration == 0 {
 		h.outcome = h.engine.Outcome(time.Since(h.startAt))
@@ -390,15 +395,12 @@ func (h *RaceHandler) endAIRace(context *StateContext, playerWon bool) {
 		h.winner = h.opponent
 	}
 	h.phase = raceDone
+	h.raceFx.Stop()
 	h.persist(context)
 }
 
-// multiplayerUnavailable explains that this build has no race backend, as is
-// the case in the standalone desktop client.
 const multiplayerUnavailable = "multiplayer unavailable in the desktop client"
 
-// join creates the player handle on first use. It returns nil when the client
-// has no multiplayer backend, so callers must check before using it.
 func (h *RaceHandler) join() ports.RaceSession {
 	if h.hub == nil {
 		h.message = multiplayerUnavailable
@@ -411,6 +413,7 @@ func (h *RaceHandler) join() ports.RaceSession {
 }
 
 func (h *RaceHandler) leave() {
+	h.raceFx.Stop()
 	if h.player != nil {
 		h.player.Leave()
 		h.player = nil
@@ -430,7 +433,6 @@ func (h *RaceHandler) playerName() string {
 	return "guest"
 }
 
-// notify hands an event to this session without ever blocking the hub.
 func (h *RaceHandler) notify(event ports.RaceEvent) {
 	select {
 	case h.inbox <- event:
@@ -438,7 +440,6 @@ func (h *RaceHandler) notify(event ports.RaceEvent) {
 	}
 }
 
-// newTarget makes the shared race words in this player's language.
 func (h *RaceHandler) newTarget() []rune {
 	gen := words.NewGenerator()
 	if h.user != nil && h.user.Config != nil {
@@ -544,17 +545,25 @@ func (h *RaceHandler) renderWaiting(m *model) string {
 }
 
 func (h *RaceHandler) header(m *model) string {
-	header := style(fmt.Sprintf("you %d%%", h.selfPercent()), m.styles.themeFunc) +
-		"   " + style(fmt.Sprintf("%s %d%%", h.opponent, h.oppPercent()), m.styles.toEnter)
-
+	header := h.headerBase(m)
 	if h.phase == raceCountdown {
-		remaining := int(time.Until(h.startAt).Seconds()) + 1
-		if remaining < 1 {
-			remaining = 1
-		}
-		header = style(fmt.Sprintf("%d", remaining), m.styles.themeFunc) + "  " + header
+		header = style(fmt.Sprintf("%d", h.countdownRemaining()), m.styles.themeFunc) + "  " + header
 	}
 	return header
+}
+
+func (h *RaceHandler) headerBase(m *model) string {
+	return style(fmt.Sprintf("you %d%%", h.selfPercent()), m.styles.themeFunc) +
+		"   " + style(fmt.Sprintf("%s %d%%", h.opponent, h.oppPercent()), m.styles.toEnter)
+}
+
+func (h *RaceHandler) countdownRemaining() int {
+	return max(int(time.Until(h.startAt).Seconds())+1, 1)
+}
+
+func (h *RaceHandler) countdownFade() float64 {
+	age := float64(h.countdownRemaining()) - time.Until(h.startAt).Seconds()
+	return min(max(age/0.4, 0), 1)
 }
 
 func (h *RaceHandler) footer(m *model) string {
@@ -570,7 +579,21 @@ func (h *RaceHandler) SyncLayout(m *model) {
 
 func (h *RaceHandler) RenderLayout(m *model) bloom.Child {
 	if h.phase == raceCountdown || h.phase == raceTyping {
-		return frameLayout(h.screen.content(m, h.header(m), h.footer(m)), m.width, m.height, m.styles)
+		var header bloom.Child
+		if h.phase == raceCountdown {
+			number := style(fmt.Sprintf("%d", h.countdownRemaining()), m.styles.themeFunc)
+			header = bloom.Row(
+				bloom.Transition(h.countdownFade(), bloom.Text(number), fx.Fade{}),
+				bloom.Text("  "+h.headerBase(m)).Truncate(),
+			)
+		} else {
+			header = bloom.Text(h.header(m)).Truncate()
+		}
+		frame := h.screen.contentChild(m, header, h.footer(m))
+		if h.phase == raceTyping {
+			return frameLayoutFx(frame, m.styles, h.raceFx.Float(), fx.Chase{})
+		}
+		return frameLayout(frame, m.width, m.height, m.styles)
 	}
 	return frameLayout(bloom.Text(h.Render(m)).NoWrap(), m.width, m.height, m.styles)
 }

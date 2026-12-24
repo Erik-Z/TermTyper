@@ -149,7 +149,7 @@ func TestViewThroughBloomRoot(t *testing.T) {
 	m.stateMachine = NewStateMachine()
 
 	plain := dropAnsiCodes(m.View().Content)
-	if !strings.Contains(plain, "TermTyper") {
+	if !strings.Contains(plain, "a terminal typing test") {
 		t.Errorf("bloom-backed view lost the screen content:\n%s", plain)
 	}
 

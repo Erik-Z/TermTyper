@@ -43,7 +43,7 @@ func TestProgramRunsAndQuits(t *testing.T) {
 		t.Fatal("program did not quit on ctrl+c")
 	}
 
-	if !strings.Contains(dropAnsiCodes(out.String()), "TermTyper") {
+	if !strings.Contains(dropAnsiCodes(out.String()), "a terminal typing test") {
 		t.Errorf("program did not render the pre-auth screen: %q", dropAnsiCodes(out.String()))
 	}
 }

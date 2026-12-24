@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/muesli/termenv"
 )
 
 type ResultsHandler struct {
@@ -67,6 +68,9 @@ func (h *ResultsHandler) Render(m *model) string {
 	screen := NewScreen(m.width, m.height, m.styles)
 
 	title := style("Test Results", m.styles.themeFunc)
+	if h.outcome.Failed {
+		title = title + "  " + termenv.String("- Failed").Foreground(m.termProfile.Color("1")).String()
+	}
 	title = lipgloss.NewStyle().PaddingBottom(1).Render(title)
 
 	content := []string{

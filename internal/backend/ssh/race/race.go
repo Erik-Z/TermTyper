@@ -1,5 +1,3 @@
-// Package race pairs players into 1v1 typing races, either by matchmaking or
-// by room code.
 package race
 
 import (
@@ -12,16 +10,13 @@ import (
 	"termtyper/internal/ports"
 )
 
-// Countdown is how long players get before a race starts.
 const Countdown = ports.RaceCountdown
 
-// Errors reported by JoinRoom.
 var (
 	ErrNoSuchRoom = errors.New("no such room")
 	ErrRoomFull   = errors.New("room is full")
 )
 
-// Player is one session's handle on the hub. It implements ports.RaceSession.
 type Player struct {
 	hub       *Hub
 	name      string
@@ -32,24 +27,19 @@ type Player struct {
 	seat      int
 }
 
-// Hub owns the rooms. One hub is shared by every session of the process.
 type Hub struct {
 	mu    sync.Mutex
 	rooms map[string]*Room
 }
 
-// The hub is the SSH backend's multiplayer adapter.
 var _ ports.Multiplayer = (*Hub)(nil)
 
-// A player handle is one session's race session.
 var _ ports.RaceSession = (*Player)(nil)
 
-// NewHub returns an empty hub.
 func NewHub() *Hub {
 	return &Hub{rooms: map[string]*Room{}}
 }
 
-// Room is one lobby: two seats, a race once both are taken.
 type Room struct {
 	code     string
 	players  [2]*Player
@@ -64,15 +54,10 @@ type Room struct {
 	rematch  [2]bool
 }
 
-// Join registers a player. newTarget supplies the words for a race started in
-// this player's room, notify receives events, and done closes when the session
-// ends. It implements ports.Multiplayer.
 func (h *Hub) Join(name string, newTarget func() []rune, notify func(ports.RaceEvent), done <-chan struct{}) ports.RaceSession {
 	return &Player{hub: h, name: name, newTarget: newTarget, notify: notify, done: done}
 }
 
-// Matchmake puts the player in the first open room, creating one if needed.
-// The returned code identifies the room.
 func (p *Player) Matchmake() string {
 	p.hub.mu.Lock()
 	defer p.hub.mu.Unlock()
@@ -86,14 +71,12 @@ func (p *Player) Matchmake() string {
 	return p.hub.newRoom().join(p)
 }
 
-// CreateRoom puts the player alone in a fresh room.
 func (p *Player) CreateRoom() string {
 	p.hub.mu.Lock()
 	defer p.hub.mu.Unlock()
 	return p.hub.newRoom().join(p)
 }
 
-// JoinRoom enters an existing room by code.
 func (p *Player) JoinRoom(code string) (string, error) {
 	p.hub.mu.Lock()
 	defer p.hub.mu.Unlock()
@@ -109,7 +92,6 @@ func (p *Player) JoinRoom(code string) (string, error) {
 	return room.join(p), nil
 }
 
-// liveRoom drops disconnected occupants first.
 func (p *Player) liveRoom() *Room {
 	room := p.room
 	if room == nil {
@@ -119,7 +101,6 @@ func (p *Player) liveRoom() *Room {
 	return p.room
 }
 
-// Progress reports the player's typed count and current WPM.
 func (p *Player) Progress(typed int, wpm float64) {
 	p.hub.mu.Lock()
 	defer p.hub.mu.Unlock()
@@ -133,7 +114,6 @@ func (p *Player) Progress(typed int, wpm float64) {
 	room.broadcastProgress()
 }
 
-// Finish reports that the player completed the target.
 func (p *Player) Finish(wpm float64) {
 	p.hub.mu.Lock()
 	defer p.hub.mu.Unlock()
@@ -152,7 +132,6 @@ func (p *Player) Finish(wpm float64) {
 	room.broadcastFinished()
 }
 
-// Rematch votes for another race in the same room; both votes start it.
 func (p *Player) Rematch() {
 	p.hub.mu.Lock()
 	defer p.hub.mu.Unlock()
@@ -170,7 +149,6 @@ func (p *Player) Rematch() {
 	p.hub.pairWaiting()
 }
 
-// Leave frees the player's seat. The other player stays in the room waiting.
 func (p *Player) Leave() {
 	p.hub.mu.Lock()
 	defer p.hub.mu.Unlock()
@@ -183,7 +161,6 @@ func (p *Player) Leave() {
 	room.remove(p.seat)
 }
 
-// Name is the player's display name.
 func (p *Player) Name() string { return p.name }
 
 func (h *Hub) newRoom() *Room {
@@ -201,8 +178,6 @@ func (h *Hub) newRoom() *Room {
 	return room
 }
 
-// open reports whether someone may take a seat. A room whose occupant is on
-// the results screen stays closed until they ask for a rematch.
 func (r *Room) open() bool {
 	if r.racing {
 		return false
@@ -213,7 +188,6 @@ func (r *Room) open() bool {
 	return r.ready
 }
 
-// join seats the player and starts the race when the room is full.
 func (r *Room) join(p *Player) string {
 	seat := 0
 	if r.players[0] != nil {
@@ -231,7 +205,6 @@ func (r *Room) join(p *Player) string {
 	return r.code
 }
 
-// remove clears a seat, ends any race and resets the room for the next pair.
 func (r *Room) remove(seat int) {
 	leaving := r.players[seat]
 	hadResults := r.winner >= 0
@@ -247,7 +220,7 @@ func (r *Room) remove(seat int) {
 			}
 			other.notify(ports.RaceEvent{Kind: ports.RaceOpponentLeft, Room: r.code, Opponent: opponent})
 		}
-		// The remaining player takes seat 0 and waits for someone new.
+
 		r.players[0] = other
 		r.players[1] = nil
 		other.seat = 0
@@ -255,8 +228,6 @@ func (r *Room) remove(seat int) {
 	}
 
 	if other != nil && hadResults {
-		// The survivor is still on the results screen: no pairing until they
-		// ask for a rematch or leave. An aborted race frees them right away.
 		r.ready = false
 	}
 
@@ -272,7 +243,6 @@ func (r *Room) remove(seat int) {
 	}
 }
 
-// prune drops a disconnected occupant.
 func (r *Room) prune() {
 	for seat := 0; seat < 2; seat++ {
 		if p := r.players[seat]; p != nil && p.gone() {
@@ -281,8 +251,6 @@ func (r *Room) prune() {
 	}
 }
 
-// pairWaiting matches two ready single-player rooms, so a player who becomes
-// ready after someone else already started waiting still gets paired.
 func (h *Hub) pairWaiting() {
 	var first *Room
 	for _, room := range h.rooms {
@@ -348,7 +316,6 @@ func (r *Room) broadcastFinished() {
 	}
 }
 
-// event builds the view of the race one seat gets.
 func (r *Room) event(seat int, kind ports.RaceEventKind) ports.RaceEvent {
 	other := 1 - seat
 	e := ports.RaceEvent{

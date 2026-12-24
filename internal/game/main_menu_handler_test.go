@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"termtyper/internal/game/words"
 	"termtyper/internal/ports"
@@ -272,6 +273,10 @@ func (f *fakeHistoryStore) TestCount(userID int64) (int, error) { return len(f.r
 
 func (f *fakeHistoryStore) LifetimeStats(userID int64) (ports.LifetimeStats, error) {
 	return f.lifetime, f.err
+}
+
+func (f *fakeHistoryStore) AddLifetimeStats(userID int64, xp int, duration time.Duration, wordsTyped, rawChars, mistakes int) error {
+	return nil
 }
 
 func TestMainMenuShowsLevelFromLifetimeStats(t *testing.T) {

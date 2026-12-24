@@ -12,10 +12,12 @@ import (
 
 type WordCountTestHandler struct {
 	*BaseStateHandler
-	stopwatch StopWatch
-	engine    *typing.Engine
-	mainMenu  MainMenuHandler
-	screen    typingLayout
+	stopwatch      StopWatch
+	engine         *typing.Engine
+	mainMenu       MainMenuHandler
+	screen         typingLayout
+	failed         bool
+	wordHasMistake bool
 }
 
 func NewWordCountTestHandler(menu MainMenuHandler) *WordCountTestHandler {
@@ -50,10 +52,13 @@ func (h *WordCountTestHandler) HandleInput(msg tea.Msg, context *StateContext) (
 		switch msg.String() {
 		case "esc":
 			return NewMainMenuHandler(context.model.session.User, context.model), nil
+
 		case "ctrl+r":
 			return NewWordCountTestHandler(h.mainMenu), nil
+
 		case "backspace", "ctrl+backspace", "ctrl+t":
 			handleTypingKey(h.engine, msg, h.stopwatch.Elapsed())
+
 		default:
 			if isTextKey(msg) {
 				if !h.stopwatch.isRunning {
@@ -62,7 +67,26 @@ func (h *WordCountTestHandler) HandleInput(msg tea.Msg, context *StateContext) (
 					h.stopwatch.isRunning = true
 				}
 
-				handleTypingKey(h.engine, msg, h.stopwatch.Elapsed())
+				res, ok := handleTypingKey(h.engine, msg, h.stopwatch.Elapsed())
+				if ok {
+					if res.Mistake {
+						h.wordHasMistake = true
+					}
+					diff := difficulty(h.mainMenu.currentUser.Config)
+					if diff == "master" && res.Mistake {
+						h.failed = true
+						results := h.calculateResults(context.model, context)
+						return &results, tea.Batch(commands...)
+					}
+					if res.WordDone {
+						if diff == "expert" && h.wordHasMistake {
+							h.failed = true
+							results := h.calculateResults(context.model, context)
+							return &results, tea.Batch(commands...)
+						}
+						h.wordHasMistake = false
+					}
+				}
 			}
 		}
 	}
@@ -97,6 +121,7 @@ func (h *WordCountTestHandler) Render(m *model) string {
 func (h *WordCountTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {
 	duration := h.stopwatch.Elapsed()
 	outcome := h.engine.Outcome(duration)
+	outcome.Failed = h.failed
 	wpmChart := NewWPMChartBubble(m.width/2, m.height/2)
 	wpmChart.UpdateData(outcome.WPMEachSecond)
 

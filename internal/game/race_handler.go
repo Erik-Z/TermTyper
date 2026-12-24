@@ -238,7 +238,8 @@ func (h *RaceHandler) handleKey(msg tea.KeyPressMsg, context *StateContext) (Sta
 			h.leave()
 			return NewMainMenuHandler(h.user, context.model), nil
 		}
-		if _, handled := handleTypingKey(h.engine, msg, time.Since(h.startAt)); handled {
+		_, handled := handleTypingKey(h.engine, msg, time.Since(h.startAt))
+		if handled {
 			elapsed := time.Since(h.startAt)
 			if h.engine.Done() {
 				h.outcome = h.engine.Outcome(elapsed)

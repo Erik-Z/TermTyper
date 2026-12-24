@@ -9,7 +9,6 @@ import (
 	"termtyper/internal/ports"
 )
 
-// ErrRoomCodeRequired is returned by JoinRoom when no code was entered.
 var ErrRoomCodeRequired = errors.New("steam: room code is required")
 
 // LocalSession is the offline multiplayer adapter. It implements

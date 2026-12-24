@@ -1,5 +1,3 @@
-// Command steam-client is TermTyper's standalone desktop client: the shared
-// Bubble Tea TUI hosted in an Ebitengine window instead of a terminal.
 package main
 
 import (
@@ -45,8 +43,6 @@ func run() error {
 	})
 }
 
-// newModel builds the game for a standalone session. A store that can't open
-// becomes an error screen instead of a crash.
 func newModel(identity steam.Identity, done <-chan struct{}) tea.Model {
 	stores, err := openStores()
 	if err != nil {
@@ -64,16 +60,12 @@ func newModel(identity steam.Identity, done <-chan struct{}) tea.Model {
 		},
 	}
 
-	// Steam identity maps onto a local account row so profiles, history and
-	// leaderboards treat the player as signed in.
 	if identity.SteamID != 0 {
 		if user, err := stores.Users.FindOrCreateSteamUser(identity.SteamID, identity.Name); err == nil {
 			session.User = user
 		}
 	}
 
-	// Pump Steam callbacks from inside Bubble Tea, without the game package
-	// knowing anything about Steamworks.
 	backendTick := func() tea.Cmd {
 		return tea.Tick(steam.CallbackInterval, func(time.Time) tea.Msg {
 			steam.RunCallbacks()
@@ -90,14 +82,10 @@ func newModel(identity steam.Identity, done <-chan struct{}) tea.Model {
 		newMultiplayer(),
 		done,
 		backendTick,
-		// The window, not a terminal, paints the screen: tell bloom its colors
-		// so blending effects such as a dimmed backdrop match it.
 		game.WithScreenColors(ebitenwindow.DefaultForeground, ebitenwindow.DefaultBackground),
 	)
 }
 
-// openStores opens the per-user SQLite database, creating and migrating it on
-// first run.
 func openStores() (ports.Stores, error) {
 	configDir, err := os.UserConfigDir()
 	if err != nil {
@@ -106,7 +94,6 @@ func openStores() (ports.Stores, error) {
 	return database.Open(filepath.Join(configDir, "TermTyper", "users.db"))
 }
 
-// errorModel shows a startup failure in the window instead of exiting.
 type errorModel struct{ err error }
 
 func newErrorModel(err error) tea.Model { return errorModel{err: err} }

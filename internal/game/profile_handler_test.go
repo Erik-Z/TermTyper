@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"termtyper/internal/ports"
 
@@ -39,6 +40,10 @@ func (f *profileFakeHistoryStore) LifetimeStats(userID int64) (ports.LifetimeSta
 		return ports.LifetimeStats{}, f.err
 	}
 	return f.lifetime, nil
+}
+
+func (f *profileFakeHistoryStore) AddLifetimeStats(userID int64, xp int, duration time.Duration, wordsTyped, rawChars, mistakes int) error {
+	return nil
 }
 
 func profileTestRecords() []ports.TestRecord {

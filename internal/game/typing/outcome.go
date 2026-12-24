@@ -14,6 +14,7 @@ type TestOutcome struct {
 	WPMEachSecond []float64
 	RawInputCount int
 	MistakesCount int
+	Failed        bool
 }
 
 func (e *Engine) Outcome(d time.Duration) TestOutcome {
@@ -30,9 +31,6 @@ func (e *Engine) Outcome(d time.Duration) TestOutcome {
 	}
 }
 
-// wpmEachSecond rebuilds the test from its keystroke record and samples the
-// net WPM at every whole second. It is deterministic: the same record always
-// yields the same series.
 func (e *Engine) wpmEachSecond(d time.Duration) []float64 {
 	seconds := int(math.Ceil(d.Seconds()))
 	if seconds <= 0 {

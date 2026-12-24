@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"time"
+
 	"termtyper/internal/ports"
 )
 
@@ -385,6 +387,25 @@ func (s *SQLiteStore) TestCount(userID int64) (int, error) {
 	var count int
 	err := s.db.QueryRow("SELECT COUNT(*) FROM test_history WHERE user_id = ?", userID).Scan(&count)
 	return count, err
+}
+
+func (s *SQLiteStore) AddLifetimeStats(userID int64, xp int, duration time.Duration, wordsTyped, rawChars, mistakes int) error {
+	_, err := s.db.Exec(
+		`INSERT INTO user_stats
+		(user_id, xp, tests, duration_seconds, words_typed, raw_chars, mistakes)
+		VALUES (?, ?, 0, ?, ?, ?, ?)
+		ON CONFLICT(user_id) DO UPDATE SET
+			xp = xp + excluded.xp,
+			duration_seconds = duration_seconds + excluded.duration_seconds,
+			words_typed = words_typed + excluded.words_typed,
+			raw_chars = raw_chars + excluded.raw_chars,
+			mistakes = mistakes + excluded.mistakes`,
+		userID, xp, duration.Seconds(), wordsTyped, rawChars, mistakes,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update lifetime stats: %w", err)
+	}
+	return nil
 }
 
 func (s *SQLiteStore) LifetimeStats(userID int64) (ports.LifetimeStats, error) {

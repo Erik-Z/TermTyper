@@ -1,6 +1,3 @@
-// Package sshbackend serves the TermTyper TUI over SSH. It is the SSH
-// adapter for the game's ports: the SQLite store lives in database and the
-// in-process race hub in race.
 package sshbackend
 
 import (

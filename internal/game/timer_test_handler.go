@@ -2,6 +2,7 @@ package game
 
 import (
 	"termtyper/internal/game/typing"
+	"termtyper/internal/ports"
 	"time"
 
 	"bloomfx.dev/bloom"
@@ -11,10 +12,12 @@ import (
 
 type TimerTestHandler struct {
 	*BaseStateHandler
-	mainMenu MainMenuHandler
-	engine   *typing.Engine
-	timer    Timer
-	screen   typingLayout
+	mainMenu       MainMenuHandler
+	engine         *typing.Engine
+	timer          Timer
+	screen         typingLayout
+	failed         bool
+	wordHasMistake bool
 }
 
 func NewTimerTestHandler(menu MainMenuHandler) *TimerTestHandler {
@@ -68,7 +71,26 @@ func (h *TimerTestHandler) HandleInput(msg tea.Msg, context *StateContext) (Stat
 					h.timer.isRunning = true
 				}
 
-				handleTypingKey(h.engine, msg, h.timer.Elapsed())
+				res, ok := handleTypingKey(h.engine, msg, h.timer.Elapsed())
+				if ok {
+					if res.Mistake {
+						h.wordHasMistake = true
+					}
+					diff := difficulty(h.mainMenu.currentUser.Config)
+					if diff == "master" && res.Mistake {
+						h.failed = true
+						results := h.calculateResults(context.model, context)
+						return &results, tea.Batch(commands...)
+					}
+					if res.WordDone {
+						if diff == "expert" && h.wordHasMistake {
+							h.failed = true
+							results := h.calculateResults(context.model, context)
+							return &results, tea.Batch(commands...)
+						}
+						h.wordHasMistake = false
+					}
+				}
 			}
 		}
 	}
@@ -96,7 +118,8 @@ func (h *TimerTestHandler) Render(m *model) string {
 }
 
 func (h *TimerTestHandler) calculateResults(m *model, context *StateContext) ResultsHandler {
-	outcome := h.engine.Outcome(h.timer.duration)
+	outcome := h.engine.Outcome(h.timer.Elapsed())
+	outcome.Failed = h.failed
 	wpmChart := NewWPMChartBubble(m.width/2, m.height/2)
 	wpmChart.UpdateData(outcome.WPMEachSecond)
 
@@ -119,3 +142,12 @@ func (h *TimerTestHandler) calculateResults(m *model, context *StateContext) Res
 		wpmChart: wpmChart,
 	}
 }
+
+func difficulty(cfg *ports.UserConfig) string {
+	if cfg == nil || cfg.Difficulty == "" {
+		return "normal"
+	}
+	return cfg.Difficulty
+}
+
+func (h *TimerTestHandler) difficulty() string { return difficulty(h.mainMenu.currentUser.Config) }

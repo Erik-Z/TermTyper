@@ -2,6 +2,8 @@ package game
 
 import (
 	"fmt"
+	"strings"
+
 	"termtyper/internal/game/words"
 	"termtyper/internal/ports"
 )
@@ -52,6 +54,7 @@ func newSettings(cfg *ports.UserConfig) []TestSetting {
 		&PunctuationSettings{enabled: cfg.Punctuation},
 		&ThemeSettings{themeIndex: GetThemeIndex(cfg.Theme)},
 		&LanguageSettings{languages: words.Languages(), selectionCursor: languageIndex(cfg)},
+		&DifficultySettings{selectionCursor: difficultyIndex(cfg)},
 	}
 }
 
@@ -274,6 +277,12 @@ func (l *LanguageSettings) Commit(cfg *ports.UserConfig) {
 	cfg.Language = l.languages[l.selectionCursor]
 }
 
+func (l *LanguageSettings) Label() string { return "Language" }
+
+func (l *LanguageSettings) Choices() []string { return l.languages }
+func (l *LanguageSettings) Selected() int     { return l.selectionCursor }
+func (l *LanguageSettings) Select(index int)  { l.selectionCursor = index }
+
 func formatSettingsDuration(seconds int) string {
 	minutes := seconds / 60
 	remainingSeconds := seconds % 60
@@ -332,8 +341,63 @@ func (t *ThemeSettings) Choices() []string {
 func (t *ThemeSettings) Selected() int    { return t.themeIndex }
 func (t *ThemeSettings) Select(index int) { t.themeIndex = index }
 
-func (l *LanguageSettings) Label() string { return "Language" }
+var AvailableDifficulties = []string{"Normal", "Expert", "Master"}
 
-func (l *LanguageSettings) Choices() []string { return l.languages }
-func (l *LanguageSettings) Selected() int     { return l.selectionCursor }
-func (l *LanguageSettings) Select(index int)  { l.selectionCursor = index }
+func difficultyIndex(cfg *ports.UserConfig) int {
+	name := cfg.Difficulty
+	if name == "" {
+		name = "normal"
+	}
+	for i, d := range AvailableDifficulties {
+		if strings.EqualFold(d, name) {
+			return i
+		}
+	}
+	return 0
+}
+
+type DifficultySettings struct {
+	selectionCursor int
+}
+
+func (d *DifficultySettings) render(styles Styles, cfg *ports.UserConfig) string {
+	var renderColor StringStyle
+	if d.selectionCursor == difficultyIndex(cfg) {
+		renderColor = styles.themeFunc
+	} else {
+		renderColor = styles.toEnter
+	}
+	selectionsStr := "[" + style(AvailableDifficulties[d.selectionCursor], renderColor) + "]"
+	return fmt.Sprintf("%s %s", "Difficulty", selectionsStr)
+}
+
+func (d *DifficultySettings) MoveLeft() {
+	if d.selectionCursor == 0 {
+		d.selectionCursor = len(AvailableDifficulties) - 1
+	} else {
+		d.selectionCursor--
+	}
+}
+
+func (d *DifficultySettings) MoveRight() {
+	if d.selectionCursor == len(AvailableDifficulties)-1 {
+		d.selectionCursor = 0
+	} else {
+		d.selectionCursor++
+	}
+}
+
+func (d *DifficultySettings) IsDirty(cfg *ports.UserConfig) bool {
+	return d.selectionCursor != difficultyIndex(cfg)
+}
+
+func (d *DifficultySettings) Commit(cfg *ports.UserConfig) {
+	cfg.Difficulty = strings.ToLower(AvailableDifficulties[d.selectionCursor])
+}
+
+func (d *DifficultySettings) Label() string { return "Difficulty" }
+
+func (d *DifficultySettings) Choices() []string { return AvailableDifficulties }
+
+func (d *DifficultySettings) Selected() int    { return d.selectionCursor }
+func (d *DifficultySettings) Select(index int) { d.selectionCursor = index }

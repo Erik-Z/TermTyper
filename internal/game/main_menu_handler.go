@@ -340,14 +340,18 @@ func (h *MainMenuHandler) headerBar(innerW int, user *ports.ApplicationUser, cfg
 	if cfg.Punctuation {
 		punct = "punct on"
 	}
+	diff := cfg.Difficulty
+	if diff == "" {
+		diff = "normal"
+	}
 
 	left := brand
 	switch {
 	case innerW >= 74:
-		summary := fmt.Sprintf("%s · %s · %s · %s", dur, wordsCount, profileTruncate(lang, 16), punct)
+		summary := fmt.Sprintf("%s · %s · %s · %s · %s", dur, wordsCount, profileTruncate(lang, 16), punct, diff)
 		left += "   " + style(summary, styles.toEnter)
 	case innerW >= 54:
-		summary := fmt.Sprintf("%s · %s", dur, wordsCount)
+		summary := fmt.Sprintf("%s · %s · %s", dur, wordsCount, diff)
 		left += "  " + style(summary, styles.toEnter)
 	}
 
